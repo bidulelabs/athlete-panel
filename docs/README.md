@@ -5,7 +5,7 @@
 | Guide | What you will find |
 | --- | --- |
 | [Install and run](install.md) | Run it on your computer, install it on a Linux server, configuration, backups |
-| [Garmin, Apple Health and iGPSPORT](integrations.md) | Connect your Garmin account, your Apple Watch workouts or an iGPSPORT bike computer |
+| [Garmin, Apple Health, COROS and iGPSPORT](integrations.md) | Connect a watch or bike computer, import FIT files and check sync results |
 | [AI agents](ai-agents.md) | Let an agent propose changes that you review and apply |
 | [Features and sports](features.md) | Everything the app does today, and how sport planning works |
 | [Privacy and security](privacy-and-security.md) | Where your data lives, what is encrypted, what an agent can see |

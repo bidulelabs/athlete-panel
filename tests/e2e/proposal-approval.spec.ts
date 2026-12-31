@@ -62,6 +62,31 @@ test('one owner decision covers three reviewed edits even when two are hidden', 
     await expect(apply).toBeEnabled();
     await expect(review.getByRole('checkbox')).toHaveCount(0);
     await expect(row).toHaveCount(3);
+    await expect(review.locator('.proposal-meta')).toContainText('Recovery week');
+    await expect(review.locator('.proposal-edits-heading')).toContainText('3 changes');
+    const expand = review.getByRole('button', { name: 'Expand all' });
+    await expand.press('Enter');
+    await expect(review.locator('details.proposal-diff[open]')).toHaveCount(3);
+    await expect(apply).toBeInViewport({ ratio: 1 });
+    await review.getByRole('button', { name: 'Collapse all' }).click();
+    await expect(review.locator('details.proposal-diff[open]')).toHaveCount(0);
+    const chart = review.getByRole('figure', { name: 'Planned minutes by day' });
+    const toggle = review.getByRole('button', { name: 'Daily chart' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(chart).toBeHidden();
+    if (info.project.name === 'mobile') await toggle.tap();
+    else await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(chart).toBeVisible();
+    await expect(chart.getByRole('button')).toHaveCount(7);
+    const tuesday = chart.getByRole('button', {
+      name: /Tue 14 Oct .*Current 45 → Proposed 30 min/,
+    });
+    if (info.project.name === 'mobile') await tuesday.tap();
+    else await tuesday.press('Enter');
+    await expect(chart.locator('figcaption')).toContainText('Current 45 → Proposed 30 min');
+    await toggle.click();
+    await expect(chart).toBeHidden();
     for (const [title, before, after] of [
       ['Recovery run', '45 min', '30 min'],
       ['Steady run', '50 min', '40 min'],
@@ -73,6 +98,8 @@ test('one owner decision covers three reviewed edits even when two are hidden', 
       await expect(field).toContainText('After ' + after);
     }
     await filter();
+    await expect(toggle).toBeVisible();
+    await expect(review.locator('.proposal-week-load')).toContainText(/3h 5m →\s+to 2h 25m/);
     await review.getByRole('button', { name: 'Show all', exact: true }).click();
     await expect(row).toHaveCount(3);
     await review.getByLabel('Search changes').fill('Steady run');

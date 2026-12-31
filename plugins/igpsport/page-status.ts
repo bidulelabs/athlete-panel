@@ -21,5 +21,5 @@ export function runLabel(status: IgpsportStatus): string | null {
 export function unimportedLabel(status: IgpsportStatus): string | null {
   const { unimportedRides } = status;
   if (!unimportedRides) return null;
-  return `${unimportedRides} ${unimportedRides === 1 ? 'ride' : 'rides'} could not be imported from the account. Import those over USB below.`;
+  return `${unimportedRides} ${unimportedRides === 1 ? 'ride' : 'rides'} could not be imported from the account. Import ${unimportedRides === 1 ? 'it' : 'them'} over USB below.`;
 }

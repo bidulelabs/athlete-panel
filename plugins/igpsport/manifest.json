@@ -2,9 +2,11 @@
   "id": "igpsport",
   "name": "iGPSPORT import",
   "description": "Rides and original FIT files from an iGPSPORT bike computer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "activation": "managed",
-  "hostApi": "^1.12.0",
+  "hostApi": "^1.13.0",
+  "category": "data-integration",
+  "sports": ["cycling"],
   "dependencies": {
     "activity-records": "^2.22.0",
     "training": "^2.14.0"

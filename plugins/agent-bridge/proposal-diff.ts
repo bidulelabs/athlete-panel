@@ -210,6 +210,19 @@ function paceBoundTexts(
   const writing = writings.find((write) => write(before) !== write(after));
   return writing ? [writing(before), writing(after)] : null;
 }
+export function reviewDistance(value: number, units: 'metric' | 'imperial') {
+  return `${Number((value / (units === 'imperial' ? 1609.344 : 1000)).toPrecision(10))} ${units === 'imperial' ? 'mi' : 'km'}`;
+}
+
+export function reviewDuration(value: number) {
+  const hours = Math.floor(value / 3600),
+    minutes = Math.floor((value % 3600) / 60),
+    seconds = value % 60;
+  return [hours && `${hours} h`, minutes && `${minutes} min`, (seconds || !value) && `${seconds} s`]
+    .filter(Boolean)
+    .join(' ');
+}
+
 function valueText(
   value: unknown,
   leafKey: string,
@@ -246,24 +259,12 @@ function valueText(
     if (unitsByField[key]) return `${value} ${unitsByField[key]}`;
     if (nutritionAmountUnits[key])
       return `${value} ${nutritionAmountUnits[key]}${path.some((part) => part === 'usualPerHour' || part === 'goalPerHour') ? ' per hour' : ''}`;
-    if (key.endsWith('Seconds')) {
-      const hours = Math.floor(value / 3600),
-        minutes = Math.floor((value % 3600) / 60),
-        seconds = value % 60;
-      return [
-        hours && `${hours} h`,
-        minutes && `${minutes} min`,
-        (seconds || !value) && `${seconds} s`,
-      ]
-        .filter(Boolean)
-        .join(' ');
-    }
+    if (key.endsWith('Seconds')) return reviewDuration(value);
     if (key === 'weightKg' || key === 'unitWeightKg')
       return `${Number((value * (units === 'imperial' ? 2.2046226218 : 1)).toPrecision(10))} ${units === 'imperial' ? 'lb' : 'kg'}`;
     if (/ElevationGainMeters$/i.test(key))
       return `${Number((value * (units === 'imperial' ? 3.28084 : 1)).toPrecision(10))} ${units === 'imperial' ? 'ft' : 'm'}`;
-    if (key.endsWith('Meters'))
-      return `${Number((value / (units === 'imperial' ? 1609.344 : 1000)).toPrecision(10))} ${units === 'imperial' ? 'mi' : 'km'}`;
+    if (key.endsWith('Meters')) return reviewDistance(value, units);
     if (key === 'min' || key === 'max') {
       if (parent.kind === 'heartRateBpm') return `${value} bpm`;
       if (parent.kind === 'powerWatts') return `${value} W`;

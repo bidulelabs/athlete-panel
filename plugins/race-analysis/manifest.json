@@ -2,8 +2,10 @@
   "id": "race-analysis",
   "name": "Race analysis",
   "description": "GPX courses, elevation and estimates from your past efforts",
-  "version": "1.52.0",
-  "hostApi": "^1.10.0",
+  "version": "1.53.0",
+  "hostApi": "^1.13.0",
+  "category": "insights",
+  "sports": [],
   "dependencies": {
     "activity-records": "^2.27.0",
     "athlete": "^1.6.0",

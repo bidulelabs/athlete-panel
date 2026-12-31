@@ -58,6 +58,8 @@ The production build and `pnpm check` passed, including all 994 unit tests. All 
 
 ## Apple Watch heart-rate zones
 
+For missing individual readings in v0.22.0, see the [pipeline investigation, private operator checks and recovery options](apple-heart-rate-investigation.md).
+
 Apple Health 1.2.0 accepts timestamped Heart data through the existing workout endpoint. The migration adds private workout windows and readings. The importer reconciles both arrival orders, uses HealthKit deletion fingerprints and clears readings for excluded sources. The worker sweeps expired unmatched readings in batches. The Calendar and Activities popups request totals using the current sport thresholds.
 
 The production web and worker builds and `pnpm check` passed. All 997 unit tests and 378 PostgreSQL integration tests passed. The import suite covered a combined 5,100-entry upload, sample replay and deletion, overlapping workouts, expiry, source exclusion and both agent read paths.
@@ -65,6 +67,16 @@ The production web and worker builds and `pnpm check` passed. All 997 unit tests
 All 24 focused Chromium cases passed against the built app with a restricted runtime role. Desktop and 320px phone checks covered both themes, both activity popups, the link to profile zones, retry after a failed chart request, and rejection of a phone upload token on the owner-only chart operation.
 
 A disposable upgrade from Apple Health 1.1.0 preserved the pairing and activity identity. After migration and grant refresh, the restricted runtime role matched a Heart upload when the workout arrived again. A release check with a consenting Apple Watch and iPhone still needs to confirm that the workout and heart-rate samples carry matching source labels.
+
+## Automatic cross-source heart rate
+
+Following the [v0.22 investigation](apple-heart-rate-investigation.md), the owner requested strict automatic matching and historical recovery. The [matching rules](../features/apple-health-import.md#heart-rate-from-another-source) let an athlete assess the steady portion of a test even when the workout and heart rate have different writers. The [decision](../decisions/076-apple-heart-rate-matching.md) records limits and alternatives.
+
+The synthetic treadmill case excludes a 15-minute warm-up and verifies 1,800 seconds in each half, means of 140 and 146 bpm and a 4.2857% increase. The [integration tests](../../tests/integration/apple-health.test.ts) exercise both arrival orders, changed evidence, grants, retained staging and expired history on disposable PostgreSQL. The existing [browser journey](../../tests/e2e/apple-health.spec.ts) checks automatic availability in the activity popup across both themes and on a 320-pixel phone. No production data or live device is required.
+
+The web and worker build passed. All 120 focused Apple Health and agent access integration checks passed on PostgreSQL 17, including recovery without a resend, two registered writers with identical values, a late exact reading, expiry and restoration after source exclusion. All 12 desktop and mobile Chromium cases passed in both themes without retries. The checks used synthetic data. Live phone uploads and private deployment remain unverified.
+
+The review regression extends a workout by four seconds after 49 hours. The importer keeps all 451 still-valid readings associated without renewing their receipt times. The integration suite passed all 1,555 cases with PostgreSQL 17 tools.
 
 ## Import retry and history refresh fixes
 
@@ -143,3 +155,59 @@ The [matching tests](../../tests/unit/apple-workout-copies.test.ts) reproduced 1
 On one disposable database, the v0.21.1 importer counted 43 synthetic records and the previous PR revision counted 41. Resending the same history with the revised importer counted 13 originals and 13 independent Strava sessions. A reverse-order resend preserved all 17 matching decisions. Withdrawing the originals restored all 30 Strava IDs. A separate local check passed 30,192 input orders with different writers, indoor flags and conflicts.
 
 All 178 focused checks, `pnpm check` with 3,240 unit tests and the production build passed. The 16 [desktop and mobile browser checks](../../tests/e2e/apple-health.spec.ts) included shifted indoor copies, Undo, replay and manual logging in both themes. Verification used synthetic data. Live phone uploads and private deployment remain unverified.
+
+### Repeated exports with different indoor flags
+
+When reviewing weekly volume, the athlete needs the recording app’s active time once, even if a delayed indoor export arrives after a standard Strava copy. Five synthetic regression checks failed before the change. The [group tests](../../tests/unit/apple-workout-copies.test.ts) exercise all six orders for each pair of exports and its original, including the tolerance limits. The [import tests](../../tests/integration/apple-health.test.ts) check late arrivals, originals arriving last, weekly totals, shared history, replay, Undo and independent Strava sessions.
+
+All 222 focused checks passed. `pnpm check` passed with 3,225 unit tests and the production build passed. All 20 desktop and phone browser checks passed, including automatic matching, Undo and manual workout logging in both themes. Rechecking older runs requires a history resend after upgrading. No private deployment or live phone upload was tested.
+
+### Distance sports and independent Strava workouts
+
+The athlete needs the week's actual distance and active time to decide whether to adjust the next session. The [matcher tests](../../tests/unit/apple-workout-copies.test.ts) exercise nine synthetic cases across ten workout types. Four pairs differ in how Strava counted pauses. Two groups have a delayed export. The other cases cover a disagreement between apps over the same interval, two uninterrupted Strava timers and a summary of two segments. The first run failed 86 of those 90 checks. Separate, adjacent and partial workouts stay visible.
+
+The [database tests](../../tests/integration/apple-health.test.ts) exposed a correction that reversed the preferred writer after Undo. The importer now keeps both recordings in that case. All 374 focused checks passed. An isolated rehearsal also verified all 24 separate upload orders of a summary, two segments and a segment export for each of ten sports. Reverse replay and summary withdrawal preserved an independent Strava session in all 240 sequences.
+
+`pnpm check` passed with 3,357 unit tests. The production build and 20 desktop and phone checks passed, covering Apple Health matching, Undo and manual workout logging in both themes. The change runs on upload with no background scan, schema change or new permission. No private deployment or live phone upload was tested.
+
+### Uninterrupted workouts and short final segments
+
+The athlete needs weekly volume to include independent Strava sessions and count each complete workout once. The previous matcher failed 29 new checks. It treated equal pauses, including two zeroes, as evidence for different finish times. It could also hide a complete summary as a copy of the first segment before considering a short finish.
+
+The [matching tests](../../tests/unit/apple-workout-copies.test.ts) now require recorded pauses to explain large timer differences. They check a complete summary before ordinary copies, including competing recordings that extend to the finish. The [import tests](../../tests/integration/apple-health.test.ts) cover corrections, late segments, Undo, withdrawal and replay. A 10 km segment and a 200 m finish count as one 10.2 km workout. A separate 200 m session starting at the finish brings the weekly distance to 10.4 km. Shared history shows the same two sessions.
+
+All 404 focused checks passed. A separate synthetic check covered 5,080 combinations of timer differences, segment durations, gaps and input orders across ten sports. All 240 individual upload sequences for a short finish and an additional first-segment export preserved the adjacent Strava activity through reverse replay and withdrawal of the summary. The earlier 240 sequences with a longer finish passed again.
+
+`pnpm check` passed with 3,383 unit tests. The production build and 20 desktop and mobile checks passed with retries disabled, covering Apple Health and manual workout logging in both themes. No private deployment or live phone upload was tested.
+
+### Undo after a combined match splits
+
+The owner needs to correct weekly volume when a later recording changes which workouts count. Two [import tests](../../tests/integration/apple-health.test.ts) reproduced the missing Undo after another recorder matched only the final segment. One case included an older independent decision for that segment. The [importer](../../plugins/apple-health/reconcile-copies.ts) now checks the entire group and its deletion revisions before reusing a decision. A split creates a new entry for the remaining hidden recording. The older combined Undo still fails safely.
+
+All 406 focused checks passed. An isolated database check exercised 24 arrival orders across ten sports. All 240 sequences preserved an independent Strava workout and the first segment’s own export decision through the split, Undo and replay. The production build, `pnpm check` with 3,383 unit tests and 20 desktop and mobile checks in both themes passed. Verification used synthetic data with no private deployment or phone upload.
+
+### Overlapping runs ranked by distance
+
+The athlete needs weekly distance to count a run once while still including a separate Strava workout. The first synthetic import counted six sessions instead of three. The [matcher tests](../../tests/unit/apple-workout-copies.test.ts) cover near-identical Strava timers, a summary supported by both segments, ambiguous overlaps and an indoor export already matched to the first segment. The [import tests](../../tests/integration/apple-health.test.ts) check shared history, totals, later uploads, links, source exclusions, withdrawal and Undo after a correction.
+
+All 246 focused checks passed. In a separate isolated database check, all 24 orders of four individual uploads kept the summary and the independent run through replay, then restored both segments on summary withdrawal. `pnpm check` passed with 3,239 unit tests. The production build and all 20 desktop and phone browser checks passed, including matching, Undo and manual workout logging in both themes. Rechecking older runs requires a history resend after upgrading. No private deployment or live phone upload was tested.
+
+### Confirm source exclusion
+
+The [source confirmation](../../plugins/apple-health/client.tsx) lets the athlete review the impact on recorded volume and linked sessions before excluding an app. Excluding Strava also affects independent recordings. [Automatic matching](../features/apple-health-import.md#strava-copies) continues to work with both sources included. This change uses the existing owner operation and adds no migration or permission.
+
+The [browser checks](../../tests/e2e/apple-health.spec.ts) covered cancellation, keyboard focus, a failed request, a confirmed exclusion, Calendar and inclusion. The first run passed all 18 Apple Health and manual logging checks on desktop and phone in both themes. A separate 320-pixel phone check used a 255-character name and a delayed response to verify wrapping, one request and focus restoration. All 178 focused checks, the production build and `pnpm check` with 3,240 unit tests passed locally.
+
+The Apple Health review uses matching synthetic status responses with a fixed upload time and a separate unpaired state. The Settings review shows the shared iPhone instructions with an example address. All captures use isolated builds and synthetic records.
+
+### Open Apple Health from Settings
+
+The [Manage dialog](../../plugins/athlete/activity-source-dialog.tsx) makes it easier to check imports before reviewing training volume. The visual comparison uses a synthetic connection waiting for its first iPhone test. The [browser regression](../../tests/e2e/onboarding.spec.ts) cancels a disconnect, opens Apple Health from the keyboard and sends a connection test with the original token. The change applies to the shared activity source dialog and leaves import and connection operations unchanged.
+
+The previous build lacked an accessible connection description. On the updated build the regression passed twice on each device after the size check allowed the opening animation to finish. Separate checks at 320 × 480 and 568 × 320 verified visible footer controls and focus restoration for all four sources. The welcome setup comparison covers the same dialog inside the wizard. The production build, 80 integration tests, 68 browser checks including the rerun and `pnpm check` with 3,240 unit tests passed locally.
+
+### Review workout uploads
+
+The [Apple Health page](../../plugins/apple-health/client.tsx) helps the athlete check that a session arrived before reviewing weekly volume. The sync comparison covers a tested connection with no upload, an excluded Strava source, an unresolved issue and recovery instructions. The source review covers the usual upload and first pairing. Both use synthetic status responses on isolated builds. Source selection, automatic matching and phone permissions are unchanged.
+
+The [browser regression](../../tests/e2e/apple-health.spec.ts) checks missing and zero values, cross-year and single-day ranges, partial issue lists, a failed refresh with previous data retained, retry and navigation to Activities. Additional layout checks cover a 255-character source and 400-character issue at widths from 320 to 1,440 pixels.

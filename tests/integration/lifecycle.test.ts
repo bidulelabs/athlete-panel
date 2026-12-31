@@ -129,13 +129,13 @@ describe('transactional migration and source lifecycle', () => {
   });
 
   it.each([
-    ['printable-training-week', '1.0.0', '1.1.0', false],
-    ['printable-training-week', '1.0.0', '1.1.0', true],
-    ['cycling-zwo-export', '0.1.0', '0.2.0', false],
-    ['cycling-zwo-export', '0.1.0', '0.2.0', true],
+    ['printable-training-week', '1.0.0', false],
+    ['printable-training-week', '1.0.0', true],
+    ['cycling-zwo-export', '0.1.0', false],
+    ['cycling-zwo-export', '0.1.0', true],
   ] as const)(
     'carries forward deployed %s state %s and its outstanding request',
-    async (id, previousVersion, currentVersion, deployed) => {
+    async (id, previousVersion, deployed) => {
       await migrate(root);
       const sql = connection();
       await sql`delete from host.plugin_activation`;
@@ -160,7 +160,7 @@ describe('transactional migration and source lifecycle', () => {
         id,
         enabled: true,
         defaultEnabled: false,
-        version: currentVersion,
+        version: registry.find((entry) => entry.manifest.id === id)!.manifest.version,
       });
       // Applying or withdrawing the legacy request is an explicit choice.
       await setPluginActivation({ id, enabled: false });
@@ -311,7 +311,12 @@ describe('transactional migration and source lifecycle', () => {
     // Cycling power contributes its section to Charts, so it goes with it.
     await setPluginActivation({ id: 'cycling-power', enabled: false });
     await setPluginActivation({ id: 'charts', enabled: false });
+    // A residual request from an older release must never disable a foundation.
+    await connection()`update host.settings set value=value || '{"agent-bridge":false}' where key='desiredPlugins'`;
     run('plugins.ts', 'stage');
+    const [requests] =
+      await connection()`select value from host.settings where key='desiredPlugins'`;
+    expect(requests.value).not.toHaveProperty('agent-bridge');
     await setPluginActivation({ id: 'charts', enabled: true });
     run('registry.ts');
     run('migrate.ts');
@@ -320,6 +325,7 @@ describe('transactional migration and source lifecycle', () => {
     const [installed] = await sql`select value from host.settings where key='composition'`;
     expect(installed.value).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ id: 'agent-bridge', enabled: true }),
         expect.objectContaining({ id: 'health', enabled: false }),
         expect.objectContaining({ id: 'charts', enabled: false }),
         expect.objectContaining({ id: 'cycling-power', enabled: false }),

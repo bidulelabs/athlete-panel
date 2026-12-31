@@ -58,6 +58,16 @@ export function GarminKeyForm({
         }
       }}
     >
+      <details className="garmin-key-steps">
+        <summary>How to get your key</summary>
+        <ol>
+          <li>
+            Sign in to Garmin Connect and open <strong>Personal API Key</strong>.
+          </li>
+          <li>Create a key, accept Garmin’s terms and choose an expiry date.</li>
+          <li>Copy the key now. Garmin only shows it once.</li>
+        </ol>
+      </details>
       <div className="field">
         <label htmlFor={id}>Garmin Personal API key</label>
         <div className="garmin-key-input">

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { ownerCommand, signIn } from './race-helpers';
+import { ownerCommand, showOnlyEvents, signIn } from './race-helpers';
 
 const inDays = (days: number) => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
@@ -24,14 +24,6 @@ async function createEvents(
     });
   }
   return ids;
-}
-async function showOnlyEvents(page: Page, ids: string[]) {
-  await page.route('**/api/workspace?**', async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    body.state.events = body.state.events.filter((event: { id: string }) => ids.includes(event.id));
-    await route.fulfill({ response, json: body });
-  });
 }
 async function deleteEvents(page: Page, baseURL: string, ids: string[]) {
   for (const id of ids)

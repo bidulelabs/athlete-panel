@@ -35,6 +35,7 @@ import {
   demoProfileDate,
   DEMO_PROFILE_MAX_HR_BPM,
   DEMO_PROFILE_RESTING_HR_BPM,
+  stepTotalSeconds,
 } from '../../scripts/lib/demo-plan';
 import {
   addUtcDays,
@@ -99,7 +100,6 @@ function buildSimulatedDemoWorkspace(today = FIXED_TODAY) {
   const planId = randomUUID();
   const raceId = randomUUID();
   const courseId = randomUUID();
-  const proposalTargetId = randomUUID();
   const rehearsalWorkoutId = randomUUID();
   const stations = buildDemoRaceStations(courseTrack.distanceMeters);
 
@@ -127,7 +127,6 @@ function buildSimulatedDemoWorkspace(today = FIXED_TODAY) {
       day,
       planId,
       publicDemo: true,
-      proposalTargetWorkoutId: proposalTargetId,
       rehearsalWorkoutId,
     }),
     ...buildDemoPhases(day).map((values) => ({ action: 'period.create' as const, values })),
@@ -170,7 +169,6 @@ function buildSimulatedDemoWorkspace(today = FIXED_TODAY) {
     sections,
     estimate,
     courseId,
-    proposalTargetId,
   };
 }
 
@@ -407,11 +405,11 @@ describe('demo race card, scenarios and charts', () => {
 });
 
 describe('demo sample agent proposal', () => {
-  it('validates and simulates the sample pending proposal cleanly', () => {
-    const { state, proposalTargetId } = buildSimulatedDemoWorkspace();
+  it('previews the three README edits without changing the saved workouts', () => {
+    const { state } = buildSimulatedDemoWorkspace();
     const submission = buildDemoProposalSubmission({
-      targetWorkout: { id: proposalTargetId, revision: 1 },
-      noteDate: day(7),
+      context: state,
+      day,
       contextDigest: 'a'.repeat(64),
       idempotencyKey: randomUUID(),
       includeZwiftRequirement: true,
@@ -419,10 +417,34 @@ describe('demo sample agent proposal', () => {
     expect(() => proposalSubmissionSchema.parse(submission)).not.toThrow();
 
     const simulated = applyCommands(state, submission.commands as Command[], { actor: 'agent' });
-    expect(simulated.changes).toHaveLength(2);
-    const proposedWorkout = simulated.state.workouts.find((w) => w.id === proposalTargetId)!;
-    expect(proposedWorkout.title).toBe('Controlled tempo intervals');
-    expect(analyzeWorkout(proposedWorkout, DEMO_PROFILE_FTP_WATTS).ok).toBe(true);
-    expect(buildTrainerPlan(proposedWorkout, DEMO_PROFILE_FTP_WATTS).ok).toBe(true);
+    expect(simulated.changes).toHaveLength(3);
+    const workoutOn = (workspace: WorkspaceState, offset: number) =>
+      workspace.workouts.find((w) => effectiveDate(w, workspace.plans) === day(offset))!;
+    expect(workoutOn(state, 10)).toMatchObject({ durationSeconds: 2700, distanceMeters: 7500 });
+    expect(workoutOn(simulated.state, 10)).toMatchObject({
+      title: 'Easy run',
+      durationSeconds: 1800,
+      distanceMeters: 5000,
+    });
+    expect(simulated.state.notes).toContainEqual(
+      expect.objectContaining({
+        title: 'Rest day',
+        body: 'Take the day off before Saturday’s ride.',
+        schedule: { kind: 'independent', date: day(11) },
+      }),
+    );
+    const original = workoutOn(state, 12);
+    const ride = workoutOn(simulated.state, 12);
+    expect(original).toMatchObject({ durationSeconds: 8400, distanceMeters: 62_000 });
+    expect(stepTotalSeconds(original.steps)).toBe(original.durationSeconds);
+    expect(ride).toMatchObject({
+      title: 'Long endurance ride',
+      durationSeconds: 7200,
+      distanceMeters: 55_000,
+    });
+    expect(stepTotalSeconds(ride.steps)).toBe(ride.durationSeconds);
+    expect(submission.requirements?.zwiftWorkoutIds).toEqual([ride.id]);
+    expect(analyzeWorkout(ride, DEMO_PROFILE_FTP_WATTS).ok).toBe(true);
+    expect(buildTrainerPlan(ride, DEMO_PROFILE_FTP_WATTS).ok).toBe(true);
   });
 });

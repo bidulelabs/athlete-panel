@@ -2,7 +2,6 @@ import { recordingTime } from '../activity-records/public/shared';
 import {
   appleRecordingSourceSchema,
   dateSchema,
-  sportGroup,
   sportSchema,
   sportTypeLabel,
   timezoneSchema,
@@ -12,6 +11,7 @@ import { z } from 'zod';
 import { formatDateInTimeZone } from '../training/public/shared';
 import { appleTimestamp, workoutUuid } from './protocol';
 import { appleRoute } from './route-data';
+import { sportSelection } from './workout-sports';
 
 const workoutSchema = z.object({
   uuid: workoutUuid,
@@ -36,28 +36,6 @@ const heartSchema = z.object({
     })
     .optional(),
 });
-const sportAliases = new Map([
-  ['traditional_strength_training', 'strength_training'],
-  ['functional_strength_training', 'strength_training'],
-  ['mixed_cardio', 'indoor_cardio'],
-  ['tennis', 'tennis_v2'],
-  ['rowing', 'rowing_v2'],
-  ['high_intensity_interval_training', 'hiit'],
-  ['swim_bike_run', 'multi_sport'],
-  ['multisport', 'multi_sport'],
-]);
-function sportSelection(type: string, indoor: boolean) {
-  const key =
-    indoor && (type === 'running' || type === 'cycling' || type === 'rowing')
-      ? `indoor_${type}`
-      : (sportAliases.get(type) ?? type);
-  const group = sportGroup(key)?.typeKey;
-  return {
-    sport: group ?? type,
-    sportSubgroup: group && group !== key ? key : null,
-    sportResolution: group ? ('resolved' as const) : ('unresolved' as const),
-  };
-}
 
 function elevationMeters(value: unknown): number | null {
   if (typeof value !== 'string') return null;

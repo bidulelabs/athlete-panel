@@ -25,9 +25,9 @@ import {
   recoverySummary,
   refreshRange,
   refreshState,
-  syncTime,
 } from './page-status';
 import { GarminKeyForm } from './connection-client';
+import { keyNeedsAttention } from './connection-status';
 export { GarminKeyForm, GarminConnectionStatus } from './connection-client';
 
 import { useEffect, useId, useState } from 'react';
@@ -36,7 +36,9 @@ import { AutomaticRecovery, ImportActivity } from './details-client';
 import './page.css';
 import {
   addDays,
-  dateTimeLabel,
+  dateLabel,
+  ImportTime,
+  ImportSummary,
   operationalHealth,
   ErrorMessage,
   Field,
@@ -60,7 +62,7 @@ function ImportControlsLink() {
 
 export default function GarminPage() {
   const confirm = useConfirm();
-  const { envelope, request, refresh, publicDemo } = useWorkspace();
+  const { envelope, data, request, refresh, publicDemo } = useWorkspace();
   const garmin = envelope.garmin;
   const action = useAction();
   const workerHealth = operationalHealth(
@@ -144,7 +146,7 @@ export default function GarminPage() {
   }, [running, publicDemo, refresh]);
   return (
     <>
-      <div className="garmin-page">
+      <div className="garmin-page import-page">
         <PageHeader
           title="Garmin import"
           actions={
@@ -201,39 +203,54 @@ export default function GarminPage() {
           </Alert>
         )}
         <section className="garmin-connection" aria-label="Connection and sync summary">
-          <div className="garmin-summary">
-            {garmin.connected && (
-              <div className="garmin-connection-line">
-                <h2>
-                  {garmin.paused
-                    ? 'Imports paused'
+          {garmin.connected && (
+            <ImportSummary label="Garmin import status">
+              <div>
+                <dt>Personal API key</dt>
+                <dd>
+                  {keyNeedsAttention(garmin)
+                    ? 'Check your key'
                     : garmin.verified
                       ? 'Connected'
                       : 'Checking connection'}
-                </h2>
-                <span className="garmin-last-sync">
-                  <span aria-hidden="true">· </span>
-                  {garmin.lastSync ? (
-                    <time dateTime={garmin.lastSync} title={dateTimeLabel(garmin.lastSync)}>
-                      Last synced {syncTime(garmin.lastSync)}
-                    </time>
-                  ) : (
-                    'No completed sync yet'
-                  )}
-                </span>
+                </dd>
               </div>
-            )}
+              <div>
+                <dt>Last synced</dt>
+                <dd>
+                  <ImportTime value={garmin.lastSync} zone={data.profile?.timezone} />
+                </dd>
+              </div>
+              <div>
+                <dt>Automatic imports</dt>
+                <dd>
+                  {publicDemo
+                    ? 'Off in demo'
+                    : garmin.paused
+                      ? 'Paused'
+                      : !garmin.verified
+                        ? 'Awaiting verification'
+                        : 'Enabled'}
+                </dd>
+              </div>
+              {garmin.keyGeneration && (
+                <div>
+                  <dt>Key expiry</dt>
+                  <dd>
+                    {garmin.keyExpiryDate
+                      ? dateLabel(garmin.keyExpiryDate, { dateStyle: 'medium' })
+                      : 'Not set'}
+                  </dd>
+                </div>
+              )}
+            </ImportSummary>
+          )}
+          <div className="garmin-summary">
             {detail && <p role={publicDemo ? undefined : 'status'}>{detail}</p>}
             {!publicDemo && <KeyExpiryReminder />}
-            {!publicDemo && garmin.connected && garmin.keyGeneration && (
-              <KeyExpiryEditor
-                keyGeneration={garmin.keyGeneration}
-                savedDate={garmin.keyExpiryDate}
-              />
-            )}
           </div>
           {garmin.connected && (
-            <div className="garmin-connection-actions">
+            <div className="import-actions garmin-connection-actions">
               <Button
                 id="garmin-import-control"
                 variant="outline"
@@ -253,22 +270,12 @@ export default function GarminPage() {
               >
                 Replace API key
               </Button>
-              <Button
-                variant="destructive"
-                disabled={publicDemo || action.busy}
-                onClick={async () => {
-                  if (publicDemo) return;
-                  if (
-                    await confirm(
-                      'Remove your Garmin credentials? Imported activities and health records will be kept.',
-                    )
-                  )
-                    void action.run(() => request('garmin', 'disconnect'), notifyKeyChange);
-                }}
-              >
-                <Unplug size={15} />
-                Disconnect
-              </Button>
+              {!publicDemo && garmin.connected && garmin.keyGeneration && (
+                <KeyExpiryEditor
+                  keyGeneration={garmin.keyGeneration}
+                  savedDate={garmin.keyExpiryDate}
+                />
+              )}
             </div>
           )}
         </section>
@@ -326,6 +333,31 @@ export default function GarminPage() {
                 ))}
               </div>
             </section>
+          </div>
+        )}
+        {garmin.connected && (
+          <div className="import-remove">
+            <p>
+              Disconnecting removes your Garmin key. Imported activities and health records stay
+              here.
+            </p>
+            <Button
+              variant="outline"
+              disabled={publicDemo || action.busy}
+              onClick={async () => {
+                if (publicDemo) return;
+                if (
+                  await confirm(
+                    'Remove your Garmin credentials? Imported activities and health records will be kept.',
+                    'Disconnect',
+                  )
+                )
+                  void action.run(() => request('garmin', 'disconnect'), notifyKeyChange);
+              }}
+            >
+              <Unplug size={15} />
+              Disconnect
+            </Button>
           </div>
         )}
       </div>

@@ -18,6 +18,8 @@ function provider(id: string, more: Partial<PluginInfo> = {}): PluginInfo {
     version: '1.0.0',
     enabled: true,
     desiredEnabled: true,
+    category: 'data-integration',
+    sports: [],
     activation: 'managed',
     managed: { ...managed, activated: true },
     required: false,

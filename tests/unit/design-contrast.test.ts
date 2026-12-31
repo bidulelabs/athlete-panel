@@ -56,13 +56,23 @@ const themes = [
 ];
 const smallOrangeTextSelectors = [
   '.eyebrow',
-  '.plugin-status.pending',
+  ".plugin-status[data-tone='pending']",
   '.week-summary-legend a',
   '.inspector-frame .inspector-plan a',
 ];
 
 describe('text contrast in both themes', () => {
   for (const { name, tokens, inkSurfaces } of themes) {
+    it(`keeps plugin metadata and warnings readable in ${name}`, () => {
+      for (const ink of ['muted', 'danger', 'success']) {
+        for (const surface of ['surface', 'surface-raised']) {
+          expect(
+            contrastRatio(tokens[ink], tokens[surface]),
+            `${ink} on ${surface}`,
+          ).toBeGreaterThanOrEqual(MINIMUM_TEXT_CONTRAST);
+        }
+      }
+    });
     it(`keeps small orange text readable on every ${name} surface`, () => {
       for (const surface of inkSurfaces) {
         expect(
@@ -90,6 +100,7 @@ describe('text contrast in both themes', () => {
   it('writes small orange text with the ink token, not the fill token', () => {
     const stylesheets = [
       'apps/web/app/globals.css',
+      'packages/ui/src/styles/plugins.css',
       'plugins/calendar/weekly-summary.css',
       'plugins/training/inspector.css',
     ]

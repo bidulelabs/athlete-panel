@@ -198,21 +198,33 @@ test.describe('installed printable example', () => {
       const health = page
         .locator('.plugin-row')
         .filter({ has: page.getByText('Health history', { exact: true }) });
-      await health.getByRole('button', { name: 'Disable on next deployment' }).click();
+      await health
+        .getByRole('button', { name: 'Disable Health history on next deployment' })
+        .click();
       await expect(health).toContainText('On now · Disable requested');
       await expect(health).toContainText(
         'Request saved. Waiting for the server operator to deploy it.',
       );
+      const pendingFilter = page.getByRole('button', { name: /^Pending/ });
+      await pendingFilter.click();
+      await expect(health).toBeVisible();
       await health.getByRole('button', { name: 'Withdraw request' }).click();
+      await expect(pendingFilter).toHaveCount(0);
       await expect(
-        health.getByRole('button', { name: 'Disable on next deployment' }),
+        health.getByRole('button', { name: 'Disable Health history on next deployment' }),
       ).toBeVisible();
       await expect(health).not.toContainText(
         'Request saved. Waiting for the server operator to deploy it.',
       );
-      await expect(
-        page.locator('.plugin-row').filter({ hasText: 'Training calendar' }),
-      ).toContainText('Required');
+      await page.getByRole('button', { name: /^Core workspace/ }).click();
+      for (const name of ['Training calendar', 'Agent workspace']) {
+        const foundation = page
+          .locator('.plugin-row')
+          .filter({ has: page.getByText(name, { exact: true }) });
+        await expect(foundation).toContainText('Required');
+        await expect(foundation.getByRole('button')).toHaveCount(1);
+        await expect(foundation.getByRole('button')).toHaveAccessibleName('Details for ' + name);
+      }
       const before = await (
         await page.request.get('/api/workspace?from=2030-01-07&to=2030-02-03')
       ).json();

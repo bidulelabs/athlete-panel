@@ -179,7 +179,13 @@ for (const theme of ['light', 'dark']) {
       const sample = page.locator('.agent-proposal-row').filter({ hasText: 'Sample' });
       await expect(sample.getByRole('checkbox')).toHaveCount(0);
       await sample.getByRole('button', { name: /Review/ }).click();
-      await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeDisabled();
+      await expect(dialog.getByRole('heading', { name: '3 changes', exact: true })).toBeVisible();
+      await expect(dialog.getByText('Easy run', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('Long endurance ride', { exact: true })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Find changes' }).click();
+      await dialog.getByRole('searchbox', { name: 'Search changes' }).fill('Rest day');
+      await expect(dialog.getByText('Rest day', { exact: true })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Apply all 3 changes' })).toBeDisabled();
       await expect(dialog.getByRole('button', { name: 'Reject proposal' })).toBeDisabled();
       await dialog.getByRole('button', { name: 'Review later' }).click();
       await page.getByRole('checkbox', { name: /Select .*Alternative ride/ }).check();
@@ -593,7 +599,9 @@ for (const theme of ['light', 'dark']) {
     await expect(printableSwitch).not.toBeChecked();
     await expect(printableSwitch).toBeDisabled();
     await expect(
-      page.getByRole('button', { name: 'Disable on next deployment', exact: true }).first(),
+      page
+        .getByRole('button', { name: 'Disable Health history on next deployment', exact: true })
+        .first(),
     ).toBeDisabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

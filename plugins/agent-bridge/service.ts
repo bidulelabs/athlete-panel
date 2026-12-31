@@ -1447,6 +1447,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
       case when p.status='applied' and p.context ? 'workoutMatches' then p.result end as "matchReceipt",
       case when p.context ? 'reviewActions' or p.commands @> '[{"action":"workout.correctSport"}]'::jsonb then p.context - 'snapshot' end as "actionContext",
     case when p.context ? 'reviewActions' or p.commands @> '[{"action":"workout.correctSport"}]'::jsonb then p.commands end as "actionCommands",
+    (select label from host.grants where id=p.grant_id) as "agentLabel",
     p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}
       ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}`;
@@ -1485,6 +1486,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
     reviewActions = row.matchReceipt.reviewActions;
   }
   const details = proposalDetailsSchema.parse({
+    agentLabel: row.agentLabel ?? undefined,
     ...(row.workoutMatches && { workoutMatches: true }),
     ...(row.activityEvidence && { activityEvidence: row.activityEvidence }),
     ...(row.strengthEvidence ? { strengthEvidence: row.strengthEvidence } : {}),

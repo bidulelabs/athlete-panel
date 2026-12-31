@@ -1,58 +1,39 @@
-.igpsport-page {
-  width: 100%;
-  min-width: 0;
-}
-.igpsport-page .page-header {
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-}
 .igpsport-section {
-  padding-block: 20px;
-  border-top: 1px solid var(--line);
   min-width: 0;
-}
-.igpsport-section h2 {
-  font-size: 13px;
-  letter-spacing: 0.02em;
-  margin: 0 0 12px;
-}
-.igpsport-section p,
-.igpsport-section details {
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.7;
-  margin: 8px 0 0;
-}
-.igpsport-summary {
   display: grid;
-  gap: 14px 24px;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  margin: 0;
+  justify-items: start;
+  gap: 12px;
 }
-.igpsport-summary dt {
+.igpsport-section > p,
+.igpsport-page > p {
+  line-height: 1.6;
   color: var(--muted);
-  font-size: 11px;
-  margin-bottom: 3px;
 }
-.igpsport-summary dd {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text);
+.igpsport-page > p {
+  margin-block: 12px;
 }
-.igpsport-attention {
+.igpsport-page .igpsport-attention {
   color: var(--accent-ink);
 }
-.igpsport-actions,
+.igpsport-issues summary {
+  padding-block: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.igpsport-issues ul {
+  padding-inline-start: 22px;
+  list-style: disc;
+}
 .igpsport-form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .igpsport-form {
-  max-width: 32rem;
-  margin-top: 8px;
+  margin-top: 12px;
+}
+.igpsport-secret [data-slot='button'] {
+  min-width: 44px;
+  min-height: 44px;
 }
 .igpsport-secret {
   display: flex;
@@ -67,7 +48,7 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.6;
 }
@@ -78,14 +59,14 @@
   list-style: none;
   margin: 14px 0 0;
   padding: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 .igpsport-outcomes li {
   display: flex;
   flex-direction: column;
   gap: 2px;
   border-left: 2px solid var(--line);
-  padding-left: 12px;
+  padding-left: 13px;
   overflow-wrap: anywhere;
 }
 .igpsport-outcomes li.failed {
@@ -95,15 +76,22 @@
   color: var(--muted);
 }
 .igpsport-files {
-  font-size: 12px;
-  margin-top: 12px;
+  width: 100%;
+  min-width: 0;
 }
-@media (max-width: 760px) {
-  .igpsport-form {
-    max-width: none;
-  }
-  .igpsport-actions [data-slot='button'],
-  .igpsport-form-actions [data-slot='button'] {
-    min-height: 44px;
-  }
+.igpsport-files input {
+  max-width: 100%;
+  min-height: 44px;
+  cursor: pointer;
+  padding: 0;
+  color: var(--muted);
+}
+.igpsport-files input::file-selector-button {
+  cursor: pointer;
+  color: var(--text);
+  height: 44px;
+  background: var(--surface-raised);
+  padding-inline: 14px;
+  margin-inline-end: 10px;
+  border-inline-end: 1px solid var(--line);
 }

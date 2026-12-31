@@ -4,7 +4,31 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
+**Review proposed changes** skips the chart when all edits fall on one day. When changes span multiple days, select **Daily chart** to compare current and proposed minutes. Each week’s chart starts closed on desktop and phones.
+
+Apple Health now counts matching workouts once across distance sports, including rides, swims, runs and rows. It recognizes repeated Strava exports, recorded pauses and summaries of two consecutive segments, even when the last segment is short. When distances disagree over nearly identical intervals, it can keep the farther recording. Independent Strava workouts stay visible. If a later upload splits a combined match, you can undo the remaining match separately. To recheck older workouts after upgrading, keep both sources included and use **Resend the whole history** in Sync for Health. [How matches work and how to undo them](features/apple-health-import.md#strava-copies)
+
+The public demo’s read-only proposal now matches the README. See how a shorter Thursday run, a Friday rest-day note and a shorter Saturday ride affect weekly training time and distances.
+
+## v0.23.0 (2026-12-29)
+
+**Agent workspace is now required.** If you disabled it, follow the upgrade steps below before installing v0.23.0. You still decide whether to connect an agent and which changes to approve.
+
+[Review proposed changes](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/agent-training.md#proposal-review-presentation) groups edits by week. Compare current and proposed training time across weeks, then open a week to inspect the daily chart and individual edits. You can compare both workouts when a sport changes and check sets, reps, equipment and load for strength sessions. On a phone, tap **Daily chart** for the day-by-day comparison. Filters only change what you see. Approval covers the whole proposal.
+
+**Plugins** groups tools and integrations by sport. Search by name or filter by sport or status. In Calendar and Charts, sport details stay open when the same week refreshes and show the latest recordings.
+
+### Activity sources
+
+- In [Settings → Activity sources](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/first-time-onboarding.md#settings-and-existing-installations), choose **Manage** to open a source or review connection settings. Disconnect and disable options appear below those settings.
+- [Garmin, COROS and iGPSPORT](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/integrations.md) show when data last arrived separately from connection status. Check Garmin key verification, review COROS activity and sleep imports independently, or recover missing iGPSPORT rides from FIT files. COROS asks before reconnecting sleep because that can reset tracking for workouts sent to the watch.
+- [Apple Health](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/apple-health-import.md#connect-the-iphone) shows the last workout upload, imported dates and latest batch together. Choose **View activities** to open your history or **Missing workouts?** for recovery steps. Before you [exclude a recording source](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/apple-health-import.md#review-and-link-workouts), you can review the impact on workouts, plan links and saved readings. To restore available workouts, choose **Include** and then **Resend the whole history** in Sync for Health.
+- Apple Health can now [match heart rate recorded by another app](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/apple-health-import.md#heart-rate-from-another-source) when one continuous series agrees with the workout. The worker checks pending readings on its first enabled pass. If readings have expired, enable **Heart** and **Workouts** in Sync for Health, grant full history access and choose **Resend the whole history**.
+
+### Upgrade steps
+
+1. **Before upgrading from v0.22.0**, check **Plugins → Agent workspace**. If it is disabled, [re-enable it on the previous release](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/plugins.md#contracts-and-constraints). The operator must stage and redeploy that release. Confirm **On now** before continuing.
+2. Keep a verified backup and its matching release. For a managed server, follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/development.md#coordinated-upgrades-and-plugin-activation) with the [v0.23.0 bundle](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.23.0). The installer refreshes the plugin composition. For a [source checkout](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/development.md#updating-a-local-checkout), rebuild and run `pnpm db:migrate` in maintenance before restarting web, worker and any plugin manager together. Reload open tabs. This upgrade adds no SQL migrations.
 
 The **Power** tab of Charts is now **Cycling power**, and the section behind it is a plugin of its own. An installation that wants power on the run and not on the bike can leave it out: turning Cycling power off removes the tab and its section and leaves Volume, Load, HR & HRV and Zones untouched.
 
@@ -14,7 +38,7 @@ The power curve itself now answers where you point at it: the watts and the dura
 
 ### Upgrade steps
 
-1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.12.0 and the host API to 1.13.0. There is no new SQL migration and no permission change.
+1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.13.0 and the host API to 1.14.0. There is no new SQL migration and no permission change.
 
 ## v0.22.0 (2026-12-29)
 

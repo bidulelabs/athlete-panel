@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ownerCommand, signIn } from './race-helpers';
+import { ownerCommand, showOnlyEvents, signIn } from './race-helpers';
 
 const dayFromToday = (days: number) => {
   const date = new Date();
@@ -394,6 +394,11 @@ test('same-day and adjacent race targets stay separate and open the intended pre
   const races = [first, race('Ridge warmup', 241, 'C'), race('Forest 5K', 242, 'B')];
   try {
     await createSeason(page, baseURL!, races);
+    // Races from earlier specs can occupy one of the three visible marker rows.
+    await showOnlyEvents(
+      page,
+      races.map(({ id }) => id),
+    );
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 693 });
     await page.goto(`/races?race=${first.id}&tab=season`);
     const track = page.locator('.season-timeline-track');

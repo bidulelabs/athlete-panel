@@ -9,6 +9,7 @@ import { mutate } from '../../plugins/training/service';
 import {
   applyProposal,
   contextForToken,
+  proposalDetails,
   revokeGrant,
   reviewProposal,
   submitProposal,
@@ -353,6 +354,19 @@ it('returns the planned load of the saved state the review reads, on every revie
   await saveRun(outsideGrantId, '2026-10-18', 1200);
   const { input } = await proposal();
   const review = await reviewProposal({ ...input, weekStartsOn: 0 });
+  expect((await proposalDetails({ id: input.id })).agentLabel).toBe('Review test');
+  const days = review.plannedLoad?.weeks[0]?.dailyDurationSeconds;
+  expect(days?.[0]).toMatchObject({
+    date: '2026-10-18',
+    now: { value: 1200 },
+    afterProposal: { value: 1200 },
+  });
+  expect(days?.[3]?.now.value).toBe(0);
+  expect(days?.[6]).toMatchObject({
+    date: '2026-10-24',
+    now: { value: 3600 },
+    afterProposal: { value: 1800 },
+  });
   expect(review.contextChanges).toEqual([]);
   expect(review.plannedLoad?.weeks).toMatchObject([
     {
@@ -364,6 +378,7 @@ it('returns the planned load of the saved state the review reads, on every revie
   expect(review.plannedLoad?.movedOutWorkouts).toEqual([]);
   await saveRun(savedAfterId, '2026-10-21', 600);
   const retried = await reviewProposal({ ...input, weekStartsOn: 0 });
+  expect(retried.plannedLoad?.weeks[0]?.dailyDurationSeconds?.[3]?.now.value).toBe(600);
   expect(retried.contextChanges).toHaveLength(1);
   expect(retried.plannedLoad?.weeks).toMatchObject([
     {
@@ -724,6 +739,58 @@ it('rechecks saved FTP and live or installed capability between review and apply
   await expect(applyProposal(apply)).rejects.toMatchObject({ code: 'stale_context' });
   await applyProposal({ ...apply, reviewedContextDigest: revised.currentContextDigest });
   expect((await loadWorkspace()).workouts[0]?.revision).toBe(2);
+});
+
+it('compares both weeks of a move with unchanged sessions outside the grant on each side', async () => {
+  const date = { from: '2026-10-23', to: '2026-10-26' };
+  await saveRun(randomUUID(), '2026-10-19', 1200);
+  await saveRun(workoutId, date.from, 1800);
+  await saveRun(randomUUID(), '2026-10-28', 2400);
+  const { token } = await pairAgent({ label: 'Move a run', workoutDates: date });
+  const read = await contextForToken(token, date);
+  const { id, digest } = await submitProposal(token, {
+    contextDigest: read.contextDigest,
+    idempotencyKey: randomUUID(),
+    summary: 'Move Friday to Monday',
+    commands: [
+      {
+        action: 'workout.update',
+        id: workoutId,
+        expectedRevision: 1,
+        values: { schedule: { kind: 'independent', date: date.to } },
+      },
+    ],
+  });
+  const review = await reviewProposal({ id, digest, weekStartsOn: 1 });
+  const weeks = review.plannedLoad?.weeks;
+  expect(weeks?.map((week) => week.weekStart)).toEqual(['2026-10-19', '2026-10-26']);
+  expect(
+    weeks?.map((week) =>
+      week.dailyDurationSeconds?.map((day) => [day.now.value, day.afterProposal.value]),
+    ),
+  ).toEqual([
+    [
+      [1200, 1200],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [1800, 0],
+      [0, 0],
+      [0, 0],
+    ],
+    [
+      [0, 1800],
+      [0, 0],
+      [2400, 2400],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ],
+  ]);
+  expect((await contextForToken(token, date)).context.workouts.map((w) => w.id)).toEqual([
+    workoutId,
+  ]);
 });
 
 it('counts unchanged days in the owner week for a one-day proposal without expanding the agent read', async () => {

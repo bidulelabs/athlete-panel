@@ -2,8 +2,10 @@
   "id": "health",
   "name": "Health history",
   "description": "Sleep, steps, stress and Body Battery by day",
-  "version": "1.5.0",
-  "hostApi": "^1.10.0",
+  "version": "1.6.0",
+  "hostApi": "^1.13.0",
+  "category": "insights",
+  "sports": [],
   "dependencies": {
     "activity-records": "^2.15.0"
   },
@@ -19,6 +21,12 @@
   "services": [],
   "jobs": [],
   "capabilities": [],
-  "slots": [{ "id": "last-night", "kind": "navigation-fact", "title": "Last night" }],
+  "slots": [
+    {
+      "id": "last-night",
+      "kind": "navigation-fact",
+      "title": "Last night"
+    }
+  ],
   "client": "client.tsx"
 }

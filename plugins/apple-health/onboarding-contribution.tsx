@@ -3,6 +3,7 @@
 import {
   ConnectionActions,
   ErrorMessage,
+  ImportTime,
   useAction,
   type OnboardingConnectionProps,
   type PluginPageProps,
@@ -11,6 +12,7 @@ import { useState } from 'react';
 import { PhoneSetup, appleHealthConnectionLabel } from './phone-setup';
 
 export function AppleHealthOnboarding({
+  data,
   onboarding,
   request,
 }: PluginPageProps & { onboarding?: OnboardingConnectionProps }) {
@@ -22,6 +24,18 @@ export function AppleHealthOnboarding({
     return (
       <ConnectionActions
         controls={onboarding}
+        summary={
+          <div>
+            <dt>Last workout upload</dt>
+            <dd>
+              {status.lastUploadAt ? (
+                <ImportTime value={status.lastUploadAt} zone={data.profile?.timezone} />
+              ) : (
+                'Waiting for workouts'
+              )}
+            </dd>
+          </div>
+        }
         disconnectLabel="Disconnect iPhone"
         detail="Revoke the upload token. Keep your imported workouts."
         disconnect={() => request('apple-health', 'disconnect', {})}

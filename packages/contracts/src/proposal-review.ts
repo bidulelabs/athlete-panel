@@ -334,6 +334,12 @@ export const plannedLoadSchema = z.object({
       weekStart: dateSchema,
       now: plannedVolumeSchema,
       afterProposal: plannedVolumeSchema,
+      dailyDurationSeconds: z
+        .array(
+          z.object({ date: dateSchema, now: metricTotalSchema, afterProposal: metricTotalSchema }),
+        )
+        .max(7)
+        .optional(),
     }),
   ),
   movedOutWorkouts: z.array(z.object({ workoutId: idSchema, date: dateSchema })),

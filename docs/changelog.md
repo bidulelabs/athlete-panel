@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+A session you did on a different day than planned now appears once in Calendar, on its planned day, with the day you performed it written on the card. The day you trained no longer shows a second, identical card. Dropping a planned workout onto an imported activity recorded on another day now also moves that workout onto the day you trained, so the pair keeps one card there. Dropping the activity onto the planned workout still keeps the planned day. A plan that cannot take the recorded day, such as a day before the plan starts, shows the reason and saves nothing.
+
 ## v0.25.0 (2027-01-02)
 
 [Workout and Activity details](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/training-workspace.md#calendar-and-workout-design-refinements) show recorded values beside your plan and feedback on laptops. On wide screens, details open beside the calendar. On phones, logging controls stay within reach as you scroll. Open **More actions** in the header to edit a workout or unlink a recording.

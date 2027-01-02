@@ -139,30 +139,23 @@ function Day({
       : null;
   const linkTarget = drag.linkTarget?.date === date ? drag.linkTarget : null;
   const refusal =
-    linkTarget && typeof linkTarget.command === 'string' ? linkTarget.command : undefined;
+    linkTarget && typeof linkTarget.commands === 'string' ? linkTarget.commands : undefined;
   const hoveredWorkout = !refusal && linkTarget?.hovered === 'workout' && linkTarget.workout.id;
   const hoveredActivity = !refusal && linkTarget?.hovered === 'activity' && linkTarget.activity.id;
   const notes = data.notes.filter((note) => effectiveDate(note, data.plans) === date);
   const events = data.events.filter((event) => event.date === date);
   const injuries = injuriesOnDate(data.injuries, date, today);
+  // A linked pair has one card, on the planned day: the recorded day never repeats it.
   const activities = data.activities.filter(
     (activity) =>
       activity.localDate === date &&
-      !workouts.some((workout) => workout.completion?.activityId === activity.id),
-  );
-  const manualActuals = data.workouts.filter(
-    (workout) =>
-      workout.completion?.source === 'manual' &&
-      workout.completion.status !== 'skipped' &&
-      workout.completion.performedDate === date &&
-      effectiveDate(workout, data.plans) !== date,
+      !data.workouts.some((workout) => workout.completion?.activityId === activity.id),
   );
   const sleep = nights.filter((night) => night.date === date);
   const severalWatches = new Set(sleep.map((night) => night.provider)).size > 1;
   const empty =
     !workouts.length &&
     !activities.length &&
-    !manualActuals.length &&
     !notes.length &&
     !events.length &&
     !injuries.length &&
@@ -196,40 +189,14 @@ function Day({
         />
       ))}
       {insertion?.anchorId === null && <div className="calendar-drop-end" aria-hidden="true" />}
-      {activities.map((activity) => {
-        const linked = data.workouts.find(
-          (workout) => workout.completion?.activityId === activity.id,
-        );
-        return linked ? (
-          <WorkoutCard
-            key={activity.id}
-            workout={linked}
-            actual
-            plannedDate={effectiveDate(linked, data.plans)!}
-            selected={selectedId === linked.id}
-            units={data.profile?.units}
-            onClick={() => onWorkout(linked.id)}
-          />
-        ) : (
-          <ActivityCard
-            key={activity.id}
-            activity={activity}
-            units={data.profile?.units}
-            onClick={() => onCard({ kind: 'activity', id: activity.id })}
-            onPickup={drag.enabled ? drag.startActivity : undefined}
-            linkTarget={hoveredActivity === activity.id}
-          />
-        );
-      })}
-      {manualActuals.map((workout) => (
-        <WorkoutCard
-          key={`actual-${workout.id}`}
-          workout={workout}
-          actual
-          plannedDate={effectiveDate(workout, data.plans)!}
-          selected={selectedId === workout.id}
+      {activities.map((activity) => (
+        <ActivityCard
+          key={activity.id}
+          activity={activity}
           units={data.profile?.units}
-          onClick={() => onWorkout(workout.id)}
+          onClick={() => onCard({ kind: 'activity', id: activity.id })}
+          onPickup={drag.enabled ? drag.startActivity : undefined}
+          linkTarget={hoveredActivity === activity.id}
         />
       ))}
       {sleep.map((night) => (

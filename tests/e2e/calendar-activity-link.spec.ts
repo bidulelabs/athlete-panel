@@ -37,20 +37,25 @@ async function deleteWorkouts(
   to: string,
   ids: string[],
 ) {
-  const read = await page.request.get(`/api/workspace?from=${from}&to=${to}`);
-  const { state } = (await read.json()) as { state: WorkspaceState };
-  for (const workout of state.workouts.filter((item) => ids.includes(item.id))) {
-    const completed = Boolean(workout.completion);
-    if (completed)
+  // Each command can renumber a workout sharing the day, so read the revision again before the next.
+  const current = async (id: string) => {
+    const read = await page.request.get(`/api/workspace?from=${from}&to=${to}`);
+    const { state } = (await read.json()) as { state: WorkspaceState };
+    return state.workouts.find((item) => item.id === id);
+  };
+  for (const id of ids) {
+    const workout = await current(id);
+    if (!workout) continue;
+    if (workout.completion)
       await ownerCommand(page, baseURL, {
-        action: workout.completion?.activityId ? 'workout.unlink' : 'workout.clearCompletion',
-        id: workout.id,
+        action: workout.completion.activityId ? 'workout.unlink' : 'workout.clearCompletion',
+        id,
         expectedRevision: workout.revision,
       });
     await ownerCommand(page, baseURL, {
       action: 'workout.delete',
-      id: workout.id,
-      expectedRevision: workout.revision + Number(completed),
+      id,
+      expectedRevision: (await current(id))!.revision,
     });
   }
 }
@@ -144,13 +149,14 @@ test('links an activity and a planned workout by dropping one on the other, then
     );
     expect(mutations()).toBe(1);
     await expect(activityCard).toHaveCount(0);
-    const actualCard = recordedDay.getByRole('button', {
-      name: 'Open actual Tempo run moved a day',
-      exact: true,
-    });
-    await expect(actualCard).toBeVisible();
+    // The pair keeps one card, on the planned day, naming the day it was performed.
+    const runOn = (date: string) =>
+      page.locator(`[data-date="${date}"] [data-scheduled-workout="${run}"]`);
+    await expect(runOn(recordedOn)).toHaveCount(0);
+    await expect(runOn(plannedOn)).toBeVisible();
+    await expect(runCard).toContainText('Performed 10 Jul');
 
-    await actualCard.click();
+    await runCard.click();
     const inspector = page.getByRole('complementary', { name: 'Workout details' });
     await inspector.getByRole('button', { name: 'More actions' }).click();
     await page
@@ -162,16 +168,21 @@ test('links an activity and a planned workout by dropping one on the other, then
       .getByRole('button', { name: 'Unlink activity', exact: true })
       .click();
     await expect(activityCard).toBeVisible();
-    await expect(actualCard).toHaveCount(0);
+    await expect(runCard).not.toContainText('Performed');
     await page.keyboard.press('Escape');
     await expect(inspector).toHaveCount(0);
 
+    // The opposite gesture moves the workout onto the recorded day, again leaving one card.
     await dragOnto(page, runCard, activityCard);
     await expect(activityCard).toHaveAttribute('data-link-target', 'true');
     await page.mouse.up();
-    await expect(actualCard).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'is now linked to' })).toHaveText(
+      `${activity.title} is now linked to Tempo run moved a day. Tempo run moved a day is now on 10 Jul.`,
+    );
     await expect(activityCard).toHaveCount(0);
-    await expect(runCard).toBeVisible();
+    await expect(runOn(recordedOn)).toBeVisible();
+    await expect(runCard).not.toContainText('Performed');
+    await expect(runOn(plannedOn)).toHaveCount(0);
     expect(mutations()).toBe(3);
   } finally {
     await deleteWorkouts(page, baseURL!, plannedOn, recordedOn, [run, ride]);
@@ -249,15 +260,18 @@ test('asks before a drop replaces a manual log, and outlines only the card under
     expect(mutations()).toBe(0);
     await expect(activityCard).toBeVisible();
 
+    // The drop would move this plan workout before its start date, so it is refused with that reason.
     await dragOnto(page, planRunCard, activityCard);
-    await expect(activityCard).toHaveAttribute('data-link-target', 'true');
+    await expect(activityCard).not.toHaveAttribute('data-link-target');
     await expect(planRunCard).not.toHaveAttribute('data-link-target');
-    await expect(recordedDay).not.toHaveAttribute('data-drop-unavailable');
+    await expect(recordedDay).toHaveAttribute('data-drop-unavailable', 'true');
+    await expect(
+      recordedDay.getByText(`This plan starts on ${planStart}.`, { exact: true }),
+    ).toBeVisible();
     const addButton = recordedDay.locator('.calendar-day-add');
     const add = (await addButton.boundingBox())!;
     await page.mouse.move(add.x + 10, add.y + add.height / 2, { steps: 4 });
     await page.mouse.move(add.x + 11, add.y + add.height / 2);
-    await expect(activityCard).not.toHaveAttribute('data-link-target');
     await expect(recordedDay).toHaveAttribute('data-drop-unavailable', 'true');
     await page.keyboard.press('Escape');
     await page.mouse.up();

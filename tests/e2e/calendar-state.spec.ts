@@ -173,24 +173,25 @@ test('all completion and linking states stay explicit across widths and themes',
   await expect(page.getByRole('button', { name: 'Open Manual run', exact: true })).toContainText(
     'Logged manually',
   );
-  const partial = page.getByRole('button', { name: 'Open actual Partial moved run', exact: true });
+  // A session performed on another day keeps one card, on its planned day.
+  const partial = page.getByRole('button', { name: 'Open Partial moved run', exact: true });
   await expect(partial).toContainText('Partial');
   await expect(partial).not.toContainText('Completed');
-  await expect(partial).toContainText('Planned 9 Jan');
+  await expect(partial).toContainText('Performed 10 Jan');
   await expect(
-    page.getByRole('button', { name: 'Open Partial moved run', exact: true }),
-  ).toContainText('Performed 10 Jan');
+    page.locator('[data-date="2030-01-10"]').getByRole('button', { name: /Partial moved run/ }),
+  ).toHaveCount(0);
   const linkedPartial = page.getByRole('button', {
-    name: 'Open actual Partial linked run',
+    name: 'Open Partial linked run',
     exact: true,
   });
   await expect(linkedPartial).toContainText('Partial');
   await expect(linkedPartial).toContainText('Garmin linked');
-  await expect(linkedPartial).toContainText('Planned 11 Jan');
+  await expect(linkedPartial).toContainText('Performed 12 Jan');
   await expect(linkedPartial).not.toContainText('Completed');
   await expect(
-    page.getByRole('button', { name: 'Open Partial linked run', exact: true }),
-  ).toContainText('Performed 12 Jan');
+    page.locator('[data-date="2030-01-12"]').getByRole('button', { name: /Partial linked run/ }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Open activity Shortened Garmin run', exact: true }),
   ).toHaveCount(0);

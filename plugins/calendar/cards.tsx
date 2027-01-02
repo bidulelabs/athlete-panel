@@ -53,7 +53,6 @@ import './cards.css';
 export function WorkoutCard({
   workout,
   plannedDate,
-  actual = false,
   selected = false,
   units,
   onClick,
@@ -63,7 +62,6 @@ export function WorkoutCard({
 }: {
   workout: Workout;
   plannedDate: string;
-  actual?: boolean;
   selected?: boolean;
   units?: string;
   onClick: () => void;
@@ -82,7 +80,6 @@ export function WorkoutCard({
       dropEdge={dropEdge}
       linkTarget={linkTarget}
       plannedDate={plannedDate}
-      actual={actual}
       selected={selected}
       units={units}
       onClick={onClick}
@@ -93,7 +90,7 @@ export function WorkoutCard({
               <Target size={14} role="img" aria-label="Benchmark" />
             </span>
           )}
-          {!actual && review.status === 'planned' && (
+          {review.status === 'planned' && (
             <ExtensionSlot kind="workout-badge" selection={{ kind: 'workout', id: workout.id }} />
           )}
         </>
@@ -107,7 +104,6 @@ export function ReviewCard({
   workout,
   completion,
   plannedDate,
-  actual = false,
   selected = false,
   units,
   onClick,
@@ -119,7 +115,6 @@ export function ReviewCard({
   workout: WorkoutReview;
   completion?: Workout['completion'];
   plannedDate: string;
-  actual?: boolean;
   selected?: boolean;
   units?: string;
   onClick: () => void;
@@ -137,13 +132,13 @@ export function ReviewCard({
       variant="unstyled"
       className={`calendar-session ${selected ? 'selected' : ''}`}
       data-status={workout.status}
-      data-scheduled-workout={actual ? undefined : workout.id}
+      data-scheduled-workout={workout.id}
       data-drop-edge={dropEdge}
       data-link-target={linkTarget || undefined}
       draggable={Boolean(onDragStart)}
       onDragStart={onDragStart}
       onClick={onClick}
-      aria-label={`Open ${actual ? 'actual ' : ''}${workout.title}`}
+      aria-label={`Open ${workout.title}`}
       aria-describedby={description}
       aria-pressed={selected}
     >
@@ -174,9 +169,7 @@ export function ReviewCard({
         )}
         {crossDate && (
           <span className="calendar-session-date">
-            {actual
-              ? `Planned ${dateLabel(plannedDate)}`
-              : `Performed ${dateLabel(completion.performedDate)}`}
+            Performed {dateLabel(completion.performedDate)}
           </span>
         )}
         {completion && <WorkoutSource workout={{ completion }} />}

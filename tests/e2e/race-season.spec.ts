@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ownerCommand, showOnlyEvents, signIn } from './race-helpers';
+import { addDays, localDate } from '../../packages/ui/src/calendar-dates';
 
-const dayFromToday = (days: number) => {
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
+// The season timeline starts on the athlete's current day, which crosses midnight before UTC does.
+const dayFromToday = (days: number) => addDays(localDate(new Date(), 'Europe/Paris'), days);
 const shortDate = (days: number) =>
   new Date(`${dayFromToday(days)}T12:00:00Z`).toLocaleDateString('en-GB', {
     day: 'numeric',

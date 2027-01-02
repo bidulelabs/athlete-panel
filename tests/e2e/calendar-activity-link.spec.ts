@@ -147,7 +147,11 @@ test('links an activity and a planned workout by dropping one on the other, then
 
     await actualCard.click();
     const inspector = page.getByRole('complementary', { name: 'Workout details' });
-    await inspector.getByRole('button', { name: 'Unlink activity' }).click();
+    await inspector.getByRole('button', { name: 'More actions' }).click();
+    await page
+      .getByRole('dialog', { name: 'More actions' })
+      .getByRole('button', { name: 'Unlink activity' })
+      .click();
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: 'Unlink activity', exact: true })
@@ -233,10 +237,10 @@ test('asks before a drop replaces a manual log, and outlines only the card under
     await expect(loggedCard).toHaveAttribute('data-link-target', 'true');
     await expect(activityCard).not.toHaveAttribute('data-link-target');
     await page.mouse.up();
-    const dialog = page.getByRole('dialog', { name: 'Link workout' });
-    await expect(dialog.getByRole('combobox')).toHaveValue(logged);
+    const dialog = page.getByRole('dialog', { name: 'Review link' });
+    await expect(dialog.getByRole('heading', { name: 'Easy run logged by hand' })).toBeVisible();
     await expect(dialog.getByText('measurements replace the manually logged')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Keep unlinked', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     expect(mutationCount).toBe(0);
     await expect(activityCard).toBeVisible();
@@ -257,7 +261,7 @@ test('asks before a drop replaces a manual log, and outlines only the card under
 
     await dragOnto(page, activityCard, loggedCard);
     await page.mouse.up();
-    await dialog.getByRole('button', { name: 'Link a workout', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Replace & link', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(activityCard).toHaveCount(0);
     expect(mutationCount).toBe(1);
@@ -300,7 +304,7 @@ test('completion review blocks an edit after another session links a recording',
     await expect(review).toContainText('The recording or strength results changed');
     await expect(review.getByRole('button', { name: 'Save reviewed changes' })).toBeDisabled();
     await review.getByRole('button', { name: 'Use saved version' }).click();
-    await expect(page.getByRole('button', { name: 'View imported activity' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Apple Health Linked manually/ })).toBeVisible();
   } finally {
     await deleteWorkouts(page, baseURL!, plannedOn, recordedOn, [id]);
   }

@@ -31,6 +31,7 @@ for (const theme of ['light', 'dark']) {
         .filter({ hasText: 'North ridge ride' })
         .getByRole('button', { name: /View/ })
         .click();
+      await page.getByRole('button', { name: 'Power & measurements' }).press('Enter');
       const compare = page.getByRole('button', { name: 'Compare', exact: true });
       await compare.press('Enter');
       const dialog = page.locator('.ac-dialog');

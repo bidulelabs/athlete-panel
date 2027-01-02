@@ -486,6 +486,7 @@ export function useFileDraft(
   }
   return {
     disabled: publicDemo,
+    preparation: links.filter((l) => l.usage === 'preparation'),
     existing,
     pending,
     setPending,

@@ -114,8 +114,10 @@ test('Activities blocks editing the old activity while its read reloads after a 
     await page.getByRole('button', { name: 'View Hiking', exact: true }).click();
     await page
       .getByRole('dialog', { name: 'Hiking', exact: true })
-      .getByRole('button', { name: 'Edit sport' })
+      .getByRole('button', { name: 'More actions' })
       .click();
+    const actions = page.getByRole('dialog', { name: 'More actions' });
+    await actions.getByRole('button', { name: 'Correct sport' }).click();
     const editor = page.getByRole('dialog', { name: 'Edit sport' });
     await editor
       .getByRole('combobox', { name: 'Sport group', exact: true })
@@ -125,11 +127,7 @@ test('Activities blocks editing the old activity while its read reloads after a 
       .selectOption('backcountry_skiing');
     failActivitiesRead = true;
     await editor.getByRole('button', { name: 'Save sport' }).click();
-    await expect(
-      page
-        .getByRole('dialog', { name: 'Hiking', exact: true })
-        .getByRole('button', { name: 'Edit sport' }),
-    ).toBeDisabled();
+    await expect(actions.getByRole('button', { name: 'Correct sport' })).toBeDisabled();
     releaseActivitiesRead();
     await expect(
       page.getByText('Unable to load activities for these dates. Try again.'),

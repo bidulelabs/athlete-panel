@@ -110,13 +110,18 @@ test('disabled or omitted plugin hides the export and editor validator on a comp
   await setupRide(page);
   await expect(page.getByRole('button', { name: 'Download ZWO' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Zwift workout' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Edit workout', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit workout' });
   const row = editor.locator('.interval-editor-row').first();
   await row.getByLabel('Effort target').selectOption('powerPercentFtp');
   await row.getByLabel('Power · % FTP', { exact: true }).fill('105');
   await expect(editor.getByText('Ready for Zwift')).toHaveCount(0);
   await editor.getByRole('button', { name: 'Save workout' }).click();
+  await page
+    .getByRole('dialog', { name: 'More actions' })
+    .getByRole('button', { name: 'Done' })
+    .click();
   await expect(page.getByText('105% FTP', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Preview ride' })).toHaveCount(0);
   if (omitted) {
@@ -172,7 +177,7 @@ test.describe('installed live ZWO export', () => {
       );
       await jumpLink.click();
       await expect(page).toHaveURL(/\/calendar\?date=.*&workout=/);
-      await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'More actions', exact: true })).toBeVisible();
 
       await page.goto(`/calendar?date=${date}`);
       await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
@@ -185,7 +190,9 @@ test.describe('installed live ZWO export', () => {
       await expect(page.getByText(`Your saved FTP is ${ftp} W.`, { exact: false })).toBeVisible();
       await expect(page.getByText('For watt ranges,', { exact: false })).toBeVisible();
       const filename = `${title.toLowerCase().replaceAll(' ', '-')}.zwo`;
-      const actions = page.getByRole('button', { name: 'Duplicate', exact: true }).locator('..');
+      const actions = page
+        .getByRole('complementary', { name: 'Workout details' })
+        .locator('.session-tools');
       await expect(actions.getByRole('button', { name: 'Download ZWO' })).toBeVisible();
       async function checkPreview() {
         await page.getByRole('button', { name: 'Preview ride' }).press('Enter');
@@ -308,7 +315,8 @@ test.describe('installed live ZWO export', () => {
       await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
       await expect(page.getByText(/Step 1, child 1 needs a power target/)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Download ZWO' })).toHaveCount(0);
-      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      await page.getByRole('button', { name: 'More actions' }).click();
+      await page.getByRole('button', { name: 'Edit workout', exact: true }).click();
       const editor = page.getByRole('dialog', { name: 'Edit workout' });
       const row = editor.locator('.interval-editor-row').first();
       await row.getByRole('button', { name: 'Change to time' }).click();
@@ -321,6 +329,10 @@ test.describe('installed live ZWO export', () => {
       await row.getByLabel('End · % FTP').fill('75');
       await expect(editor.getByText('Ready for Zwift')).toBeVisible();
       await editor.getByRole('button', { name: 'Save workout' }).click();
+      await page
+        .getByRole('dialog', { name: 'More actions' })
+        .getByRole('button', { name: 'Done' })
+        .click();
       await page.getByRole('button', { name: 'Preview ride' }).click();
       await expect(
         page

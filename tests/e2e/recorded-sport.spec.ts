@@ -1,3 +1,4 @@
+import { openRecordActions, done } from './record-details';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
@@ -35,13 +36,14 @@ for (const theme of ['light', 'dark']) {
       expect(created.ok(), await created.text()).toBe(true);
 
       const inspector = page.locator('.inspector');
-      const correct = inspector.getByRole('button', { name: 'Correct sport' });
+      const correct = page.getByRole('button', { name: 'Correct sport' });
       const editor = page.getByRole('dialog', { name: 'Correct workout sport' });
       const group = editor.getByRole('combobox', { name: 'Sport group', exact: true });
       const subgroup = editor.getByRole('combobox', { name: 'Sport subgroup', exact: true });
       const save = editor.getByRole('button', { name: 'Save sport' });
       const receipt = inspector.locator('.completion-receipt');
       await page.goto('/calendar?date=2026-10-08&workout=' + partial);
+      const actions = await openRecordActions(page);
       await correct.press('Enter');
       await expect(group).toHaveValue('running');
       await expect(subgroup).toHaveValue('trail_running');
@@ -68,9 +70,12 @@ for (const theme of ['light', 'dark']) {
       expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await save.click();
       await expect(receipt).toHaveText('Sport saved · Running · Track running');
-      await expect(inspector.locator('.inspector-identity')).not.toContainText('Trail running');
-      for (const text of ['Partial', 'Garmin linked', reason, '42m', 'Back before lunch.'])
+      await done(actions);
+      await expect(inspector.locator('.record-id')).toContainText('Track running');
+      for (const text of ['Partial', 'Linked manually', reason, '42 min'])
         await expect(inspector).toContainText(text);
+      await expect(inspector.getByRole('button', { name: /Garmin Linked manually/ })).toBeVisible();
+      await expect(inspector.getByText('Back before lunch.', { exact: true })).toBeVisible();
       await inspector.getByRole('button', { name: 'Undo', exact: true }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
       await expect(receipt).toHaveText('Change undone');
@@ -82,6 +87,7 @@ for (const theme of ['light', 'dark']) {
       await expect(week).toBeVisible();
       if ((await week.getAttribute('aria-expanded')) === 'false') await week.click();
       await page.getByRole('button', { name: 'Open Riverside easy run' }).click();
+      await openRecordActions(page);
       await correct.click();
       await expect(editor).toContainText('Planned and recorded totals both follow the new sport');
       await subgroup.selectOption('');
@@ -100,11 +106,14 @@ for (const theme of ['light', 'dark']) {
       await expect(subgroup).toHaveValue('');
       await save.click();
       await expect(receipt).toHaveText('Sport saved · Running');
-      for (const text of ['Completed', 'Logged manually', '45m', 'Felt relaxed.'])
+      await done(actions);
+      await expect(inspector.getByText('Felt relaxed.', { exact: true })).toBeVisible();
+      for (const text of ['Completed', 'Logged manually', '45 min'])
         await expect(inspector).toContainText(text);
 
       await page.goto('/calendar?date=2026-10-14&workout=' + pending);
       await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeEnabled();
+      await openRecordActions(page);
       await expect(correct).toHaveCount(0);
     },
   );

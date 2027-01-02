@@ -499,6 +499,7 @@ test('an edit made on a result saved elsewhere is refused and the draft stays op
   const raceId = await plannedPastRace(page, baseURL!);
   await openReview(page, raceId);
   await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('button', { name: 'Edit result' })).toBeVisible();
   const secondTab = await context.newPage();
   await openReview(secondTab, raceId);
   await secondTab.getByRole('button', { name: 'Edit result' }).click();

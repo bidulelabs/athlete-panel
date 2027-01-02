@@ -1,0 +1,528 @@
+.record-head,
+.record-id,
+.record-state,
+.record-fact,
+.record-numbers {
+  display: flex;
+  align-items: center;
+}
+.record-head {
+  flex: none;
+  min-height: 70px;
+  padding: 12px 0 8px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--inspector-surface, var(--surface));
+  line-height: 1.35;
+  font-size: 14px;
+  letter-spacing: normal;
+  color: var(--text);
+  isolation: isolate;
+}
+.record-id {
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.record-id > svg,
+.detail-row > svg:first-child,
+.more-actions .dialog-body button > svg:first-child {
+  color: var(--accent-ink);
+  flex: none;
+}
+.record-id strong {
+  font-weight: 600;
+}
+.record-id span,
+.record-state {
+  font-size: 13px;
+  color: var(--muted);
+}
+.record-id span {
+  border-left: 1px solid var(--line);
+  margin-left: 6px;
+  padding-left: 12px;
+}
+.record-state {
+  gap: 3px;
+  font-weight: 550;
+  margin-inline: 4px;
+}
+.record-state:is([data-state='Completed'], [data-state='Linked']) {
+  color: var(--success);
+}
+.record-state:is([data-state='Draft'], [data-state='Partial']) {
+  color: var(--accent-ink);
+}
+.record-head button[data-slot='button'],
+.ui-modal.record-page .dialog-head button {
+  height: 44px;
+  width: 44px;
+  min-width: 44px;
+  border-radius: 50%;
+  padding: 0;
+}
+.record-head button:last-child {
+  background: var(--surface-raised);
+  margin-right: -8px;
+}
+.record-head button:hover,
+.detail-row:hover,
+.more-actions .dialog-body button:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.record-head button:focus-visible,
+.detail-row:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+.record-head + h2,
+.inspector-frame .inspector .record-head + h2 {
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 690;
+  letter-spacing: -0.048em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  margin: 2px 0 17px;
+}
+.record-numbers {
+  align-items: stretch;
+  flex-wrap: wrap;
+  row-gap: 12px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.record-numbers > div {
+  flex: 1 1 auto;
+  padding-right: 10px;
+}
+.record-numbers > div + div {
+  padding-left: clamp(10px, 1.4vw, 20px);
+  border-left: 1px solid var(--line);
+}
+.record-numbers > div:last-child {
+  padding-right: 0;
+}
+.record-numbers dt {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.record-numbers dd {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 660;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.record-numbers small {
+  font-size: 0.64em;
+  letter-spacing: -0.025em;
+  font-weight: 550;
+}
+.record-numbers > div:only-child dd {
+  font-size: 40px;
+}
+.record-numbers:has(+ .record-phases) {
+  border-bottom: 0;
+  padding-bottom: 5px;
+}
+.record-phases {
+  font-size: 15px;
+  margin: 0;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.record-fact {
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 43px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.record-fact strong {
+  color: var(--text);
+  text-align: right;
+  font-weight: 590;
+}
+.record-copy,
+.record-instructions {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.record-instructions h3,
+.session-summary h3,
+.inspector-frame .inspector .prescription h3,
+.inspector-frame .inspector .session-feedback h3,
+.record-page h3 {
+  font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+  color: var(--text);
+  margin-bottom: 13px;
+}
+.record-progress {
+  margin: 12px 0 4px;
+  line-height: 1.45;
+  font-size: 15px;
+}
+.record-progress small {
+  font-size: 13px;
+  color: var(--muted);
+  display: block;
+}
+.detail-row,
+.ui-modal.more-actions
+  .dialog-body
+  :is(button, a)[data-slot='button']:not(
+    .dialog-actions *,
+    .effort-conditions *,
+    form *,
+    [role='group'] *
+  ) {
+  display: flex;
+  width: 100%;
+  margin: 0;
+  gap: 11px;
+  align-items: center;
+  justify-content: start;
+  padding: 11px 0;
+  min-height: 50px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 550;
+  cursor: pointer;
+  text-decoration: none;
+}
+.detail-row span {
+  flex: 1;
+  min-width: 0;
+}
+.detail-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 440;
+  margin-top: 1px;
+}
+.detail-row > svg:last-child {
+  color: var(--muted);
+  flex: none;
+}
+.detail-row:hover,
+.ui-modal.more-actions .dialog-body [data-slot='button']:hover {
+  color: var(--accent-ink);
+}
+.detail-row:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ui-modal.record-page.dialog {
+  width: min(540px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  border-radius: 18px;
+}
+.ui-modal.record-page .dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 14px;
+}
+.ui-modal.record-page .dialog-head > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ui-modal.record-page .dialog-head h2 {
+  font-size: 19px;
+  letter-spacing: -0.04em;
+}
+.ui-modal.record-page .dialog-head p {
+  font-size: 13px;
+}
+.ui-modal.record-page .dialog-body {
+  padding: 16px 24px;
+  min-height: 0;
+  overflow: auto;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ui-modal.record-page > .dialog-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px max(12px, env(safe-area-inset-bottom));
+}
+.ui-modal.record-page > .dialog-actions button {
+  min-height: 46px;
+  min-width: 120px;
+}
+.ui-modal.more-actions .dialog-body :is(.inspector-actions, .danger-zone) {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.ui-modal.more-actions
+  .dialog-body
+  :is(button, a)[data-slot='button']:not(
+    .dialog-actions *,
+    .effort-conditions *,
+    form *,
+    [role='group'] *
+  ):after {
+  content: '';
+  margin-left: auto;
+  margin-right: 6px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+  flex: none;
+}
+.ui-modal.more-actions .form-footnote {
+  font-size: 14px;
+  margin: 12px 0;
+}
+@media (max-width: 760px), (min-width: 1536px) {
+  .record-id {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 5px;
+  }
+  .record-id svg {
+    grid-row: 1/3;
+  }
+  .record-id span {
+    grid-column: 2;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    font-size: 12px;
+  }
+  .record-id strong {
+    font-size: 13px;
+  }
+  .record-state {
+    font-size: 12px;
+  }
+  .record-head + h2,
+  .inspector-frame .inspector .record-head + h2 {
+    font-size: 21px;
+  }
+}
+@media (max-width: 760px) {
+  .record-head,
+  .ui-modal.record-page .dialog-head {
+    min-height: 74px;
+    padding: 16px 0 8px;
+  }
+  .record-head:before,
+  .ui-modal.record-page .dialog-head:before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: calc(50% - 17px);
+    width: 34px;
+    height: 4px;
+    background: var(--line);
+    border-radius: 10px;
+  }
+  .ui-modal.dialog.record-page {
+    --tw-translate-x: 0;
+    --tw-translate-y: 0;
+    animation: none;
+    inset: auto 0 0;
+    translate: none;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 12px);
+    margin: 0;
+    border-radius: 18px 18px 0 0;
+  }
+  .ui-modal.record-page .dialog-head {
+    padding-inline: 10px;
+  }
+  .ui-modal.record-page .dialog-body {
+    padding: 16px 18px;
+  }
+  .ui-modal.record-page > .dialog-actions {
+    padding-inline: 18px;
+  }
+  .ui-modal.record-page > .dialog-actions button {
+    flex: 1;
+    min-width: 0;
+    white-space: normal;
+    height: auto;
+  }
+}
+@media (max-width: 359px) {
+  .record-id strong {
+    font-size: 12px;
+  }
+  .record-id span,
+  .record-state {
+    font-size: 11px;
+  }
+  .record-numbers dd {
+    font-size: 23px;
+  }
+  .record-numbers dt {
+    font-size: 12px;
+  }
+  .record-state {
+    margin: 0;
+  }
+}
+
+.ui-modal.dialog.record-page {
+  overflow: hidden;
+}
+.ui-modal.record-page .dialog-head h2:focus,
+.ui-modal.dialog > .sr-only:focus {
+  outline: 0;
+}
+.ui-modal.record-page .dialog-actions {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+.ui-modal.more-actions .effort-conditions {
+  max-width: 100%;
+  margin: 0;
+  border-top: none;
+  min-width: 0;
+}
+.ui-modal.more-actions .ec-head {
+  flex-wrap: wrap;
+}
+.ui-modal.more-actions .ec-head button {
+  min-height: 44px;
+}
+.ui-modal.more-actions .ec-head button > span {
+  white-space: normal;
+}
+.ui-modal.more-actions .ec-head [role='group'] button {
+  min-width: 44px;
+}
+.ui-modal.more-actions .dialog-body h3:has(+ .effort-conditions) {
+  display: none;
+}
+.ui-modal.more-actions .reorder-day summary {
+  min-height: 50px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.ui-modal.record-page .inspector-plan a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--accent-ink);
+  padding-block: 10px;
+  border-block: 1px solid var(--line);
+  margin-block: 16px;
+}
+.ui-modal.record-page .inspector-plan svg {
+  flex: none;
+}
+.ui-modal.record-page .step-watts {
+  font-size: 32px;
+}
+.ui-modal.record-page .power-rows p {
+  font-size: 14px;
+  color: var(--muted);
+}
+.ui-modal.dialog.record-page.ride-preview {
+  width: min(720px, 100%);
+  overflow: auto;
+}
+.ui-modal.dialog.record-page form.dialog-body {
+  overflow-y: auto;
+}
+.ui-modal.record-page .dialog-body .dialog-actions {
+  background: var(--surface);
+  position: sticky;
+  bottom: 0;
+}
+.ui-modal.dialog.record-page .dialog-actions button[data-slot='button'] {
+  font-size: 14px;
+  min-height: 46px;
+  border-radius: 10px;
+}
+:root[data-theme='light']
+  :is(.record-page, .inspector, .strength-work, .set-dialog, .imported-activity-dialog)
+  [data-slot='button'][data-variant='default']:enabled {
+  background-color: #ff782c;
+  color: #151515;
+}
+:root[data-theme='light']
+  .inspector:has(.session-tools button[data-variant='default'])
+  .completion-actions
+  button[data-variant='default']:enabled {
+  background: var(--surface);
+}
+@media (min-width: 761px) {
+  .inspector-frame[data-overlay='true']:has([data-paired='true']):not(:has(.movement-list)),
+  .ui-modal.dialog.imported-activity-dialog:has(.recording-layout) {
+    width: min(790px, calc(100vw - 48px));
+  }
+  :is(
+      .ui-modal.imported-activity-dialog,
+      .inspector-frame[data-overlay='true'] .session-layout[data-paired='true']
+    )
+    .record-numbers:not(:has(> div:nth-child(3)))
+    dd {
+    font-size: 36px;
+  }
+  :is(
+      .ui-modal.imported-activity-dialog,
+      .inspector-frame[data-overlay='true'] .session-layout[data-paired='true']
+    )
+    .record-numbers
+    > div:only-child
+    dd {
+    font-size: 52px;
+  }
+}
+
+.ui-modal.more-actions .extension-slot-inspector:has(.effort-conditions) > h3 {
+  display: none;
+}
+.ui-modal.more-actions .extension-slot-inspector:has(.effort-conditions) {
+  padding: 0;
+  margin: 0;
+  border-top: none;
+}
+.ui-modal.ride-recordings .ride-source-review {
+  overflow: auto;
+  padding: 16px;
+}
+.ui-modal.ride-recordings summary {
+  min-height: 44px;
+}

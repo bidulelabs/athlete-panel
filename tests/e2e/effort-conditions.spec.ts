@@ -1,3 +1,4 @@
+import { openRecordActions } from './record-details';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -69,7 +70,8 @@ for (const theme of ['light', 'dark']) {
             await route.fulfill({ response, json });
           });
         await page.goto(path);
-        const panel = page.locator('.effort-conditions').first();
+        const scope = name === 'workout' ? await openRecordActions(page) : page;
+        const panel = scope.locator('.effort-conditions').first();
         await expect(panel).toContainText('Limited by heat');
         await panel
           .getByRole('button', { name: /Conditions/ })

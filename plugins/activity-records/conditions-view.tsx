@@ -201,7 +201,7 @@ function View({ kind, id }: ConditionTarget) {
           onClick={() => setOpen(!open)}
         >
           <SunMedium size={17} />
-          <strong>{kind === 'workout' ? 'Sources' : 'Conditions'}</strong>
+          <strong>{kind === 'workout' ? 'Effort conditions' : 'Conditions'}</strong>
           {!open && <span>{summary}</span>}
           <ChevronDown size={16} />
         </Button>

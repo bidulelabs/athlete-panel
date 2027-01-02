@@ -1,3 +1,4 @@
+import { openRecordActions } from './record-details';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import postgres from 'postgres';
@@ -69,7 +70,11 @@ for (const theme of ['light', 'dark']) {
     });
     const open = async () => {
       await page.goto('/calendar?date=' + date + '&workout=' + id);
-      await page.getByRole('button', { name: 'Ride recordings' }).click();
+      await (
+        await openRecordActions(page)
+      )
+        .getByRole('button', { name: 'Ride recordings' })
+        .click();
     };
     await open();
     const dialog = page.getByRole('dialog', { name: 'Ride recordings' });
@@ -85,11 +90,11 @@ for (const theme of ['light', 'dark']) {
     await expect(dialog).toBeHidden();
     await page.goto('/plans?plan=' + planId);
     await page.getByRole('button', { name: 'Open ' + title, exact: true }).click();
-    await page.getByRole('button', { name: 'Ride recordings' }).click();
+    await (await openRecordActions(page)).getByRole('button', { name: 'Ride recordings' }).click();
     await expect(dialog.getByText('Counted once')).toBeVisible();
     await dialog.getByRole('button', { name: 'Unlink Trainer' }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole('heading', { name: 'Garmin linked', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Garmin Linked/ })).toBeVisible();
   });
 }
 
@@ -178,7 +183,11 @@ test.describe('automatic linking after Garmin', () => {
           await notice.getByRole('button', { name: 'Dismiss ride notification' }).click();
           await expect(notice).toBeHidden();
           await page.goto('/calendar?date=' + date + '&workout=' + id);
-          await page.getByRole('button', { name: 'Ride recordings' }).click();
+          await (
+            await openRecordActions(page)
+          )
+            .getByRole('button', { name: 'Ride recordings' })
+            .click();
           const dialog = page.getByRole('dialog', { name: 'Ride recordings' });
           await expect(dialog).toContainText('Linked automatically');
           await dialog.getByRole('button', { name: 'Undo automatic link' }).click();
@@ -186,10 +195,12 @@ test.describe('automatic linking after Garmin', () => {
         }
         await expect(notice).toBeHidden();
         await page.goto('/calendar?date=' + date + '&workout=' + id);
-        await expect(
-          page.getByRole('heading', { name: 'Garmin linked', exact: true }),
-        ).toBeVisible();
-        await page.getByRole('button', { name: 'Ride recordings' }).click();
+        await expect(page.getByRole('button', { name: /Garmin Linked/ })).toBeVisible();
+        await (
+          await openRecordActions(page)
+        )
+          .getByRole('button', { name: 'Ride recordings' })
+          .click();
         await expect(
           page
             .getByRole('dialog', { name: 'Ride recordings' })

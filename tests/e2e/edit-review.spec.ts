@@ -1,3 +1,4 @@
+import { editWorkout, expandExercise } from './record-details';
 import { openPlanDetails } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type Page } from '@playwright/test';
@@ -57,7 +58,8 @@ async function openCompletion(page: Page, baseURL: string, workout: { id: string
   });
   await page.reload();
   await button(page, 'Open ' + workout.title).click();
-  await button(page, 'Edit completion').click();
+  await button(page, 'Edit log').click();
+  await button(page, 'Review log').click();
 }
 
 async function reviewCompletion(page: Page) {
@@ -73,6 +75,7 @@ test('review reads a status button change made after the rejected save', async (
 }) => {
   await openCompletion(page, baseURL!, workout);
   await page.getByLabel('Completion notes').fill('My notes');
+  await page.getByText('Reason', { exact: true }).click();
   await page.getByLabel('Completion reason').fill('Shortened session');
   await ownerCommand(page, baseURL!, {
     action: 'workout.update',
@@ -82,7 +85,7 @@ test('review reads a status button change made after the rejected save', async (
   });
   await button(page, 'Save completion').click();
   await expect(button(page, 'Reload saved data')).toBeVisible();
-  await page.getByRole('radio', { name: 'Partial' }).click();
+  await page.getByLabel('Completion status').selectOption('partial');
   await button(page, 'Reload saved data').click();
   await expect(compare(page)).toContainText('Your draft · partial');
   await button(page, 'Save reviewed changes').click();
@@ -104,7 +107,10 @@ for (const committed of [false, true]) {
     async ({ page, baseURL, workout }) => {
       await openCompletion(page, baseURL!, workout);
       await page.getByLabel('Completion notes').fill('My notes');
+      await button(page, 'Back to sets').click();
+      await expandExercise(page.getByRole('dialog', { name: 'Log completion' }), /Carry/);
       await page.getByLabel(/Weight used/).fill('18');
+      await button(page, 'Review log').click();
       await ownerCommand(page, baseURL!, {
         action: 'workout.complete',
         id: workout.id,
@@ -150,9 +156,11 @@ for (const committed of [false, true]) {
       ]);
       await page.reload();
       await button(page, 'Open ' + workout.title).click();
-      await button(page, 'Edit completion').click();
-      await expect(page.getByLabel('Completion notes')).toHaveValue('My notes');
+      await button(page, 'Edit log').click();
+      await expandExercise(page.getByRole('dialog', { name: 'Log completion' }), /Carry/);
       await expect(page.getByLabel(/Weight used/)).toHaveValue('18');
+      await button(page, 'Review log').click();
+      await expect(page.getByLabel('Completion notes')).toHaveValue('My notes');
       expect((await stored(page, workout.id))?.revision).toBe(4);
     },
   );
@@ -189,15 +197,17 @@ for (const keep of ['saved', 'draft'] as const) {
     'a stale skip reviews newly reported feedback and keeps the ' + keep + ' choice',
     async ({ page, baseURL, workout }) => {
       await openCompletion(page, baseURL!, workout);
-      await page.getByRole('radio', { name: 'Skipped', exact: true }).click();
+      await page.getByLabel('Completion status').selectOption('skipped');
       const other = await page.context().newPage();
       try {
         await other.goto('/calendar?date=' + today() + '&workout=' + workout.id);
-        await button(other, 'Edit completion').click();
+        await button(other, 'Edit log').click();
+        await button(other, 'Review log').click();
+        await other.getByText('Feeling, discomfort & limitations').click();
         await button(other, 'Hard').click();
         await button(other, 'Mild').click();
         await button(other, 'Save completion').click();
-        await expect(button(other, 'Edit completion')).toBeVisible();
+        await expect(button(other, 'Edit log')).toBeVisible();
       } finally {
         await other.close();
       }
@@ -211,6 +221,7 @@ for (const keep of ['saved', 'draft'] as const) {
       await expect(save).toBeDisabled();
       if (keep === 'saved') await review.getByLabel('Keep for Status').selectOption('saved');
       else await review.getByLabel('Keep for Feedback').selectOption('draft');
+      await expect(save).toBeEnabled();
       await save.click();
       await expect(review).toBeHidden();
       const completion = (await stored(page, workout.id))?.completion;
@@ -228,7 +239,7 @@ test('a remote skip blocks a new effort until the owner reconciles the measureme
   workout,
 }) => {
   await openCompletion(page, baseURL!, workout);
-  await page.getByLabel(/Perceived effort/).fill('7');
+  await button(page, 'Effort 7 of 10').click();
   await page.getByLabel('Completion notes').fill('Cancelled');
   await ownerCommand(page, baseURL!, {
     action: 'workout.complete',
@@ -261,7 +272,10 @@ test('a remote strength load blocks applying a stale weight even with no other c
   workout,
 }) => {
   await openCompletion(page, baseURL!, workout);
+  await button(page, 'Back to sets').click();
+  await expandExercise(page.getByRole('dialog', { name: 'Log completion' }), /Carry/);
   await page.getByLabel(/Weight used/).fill('19');
+  await button(page, 'Review log').click();
   await ownerCommand(page, baseURL!, {
     action: 'workout.logStrengthLoads',
     id: workout.id,
@@ -290,7 +304,7 @@ test('a removed workout keeps the draft available for copying', async ({
   });
   await page.reload();
   await button(page, 'Open ' + workout.title).click();
-  await button(page, 'Edit').click();
+  await editWorkout(page);
   await page.getByLabel('Workout description').fill('Unpublished notes');
   await ownerCommand(page, baseURL!, {
     action: 'workout.update',
@@ -335,7 +349,7 @@ for (const plan of [false, true]) {
       if (plan) await openPlanDetails(page, name);
       const card = button(page, 'Open ' + workout.title);
       await card.click();
-      await button(page, 'Edit').click();
+      await editWorkout(page);
       if (plan) await page.getByRole('radio', { name: 'Calendar date' }).click();
       const moved = addDays(today(), 90);
       await page.getByLabel('Scheduled date').fill(moved);

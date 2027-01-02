@@ -48,7 +48,7 @@ export function ActivitySportControl({ activity, linkedWorkout, disabled }: Spor
         </span>
       )}
       <Button type="button" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
-        <Pencil size={14} /> Edit sport
+        <Pencil size={14} /> Correct sport
       </Button>
       {editing && (
         <SportEditor

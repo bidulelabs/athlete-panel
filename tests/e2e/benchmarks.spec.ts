@@ -39,8 +39,10 @@ for (const theme of ['light', 'dark']) {
       await page.goto('/calendar?date=' + date + '&workout=' + id);
       const dialog = page.getByRole('dialog', { name: 'Edit workout' });
       const inspector = page.locator('.inspector');
-      await expect(inspector.locator('.benchmark-history')).toHaveCount(0);
-      await inspector.getByRole('button', { name: 'Edit', exact: true }).press('Enter');
+      await inspector.getByRole('button', { name: 'More actions' }).press('Enter');
+      const actions = page.getByRole('dialog', { name: 'More actions' });
+      await expect(actions.locator('.benchmark-history')).toHaveCount(0);
+      await actions.getByRole('button', { name: 'Edit workout', exact: true }).press('Enter');
       const toggle = dialog.getByRole('switch', { name: 'Track as benchmark', exact: true });
       await expect(toggle).not.toBeChecked();
       await toggle.press('Space');
@@ -52,7 +54,7 @@ for (const theme of ['light', 'dark']) {
       await expect(dialog.getByRole('combobox', { name: 'Effort duration' })).toHaveValue('1200');
       await dialog.getByRole('button', { name: 'Save workout' }).press('Enter');
       await expect(dialog).toBeHidden();
-      const history = inspector.locator('.benchmark-history');
+      const history = actions.locator('.benchmark-history');
       await expect(history).toContainText('No eligible result yet');
       await history.locator('summary').press('Enter');
       await expect(history.locator('.benchmark-row')).toContainText('Awaiting completion');

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { DetailRow } from '../training/public/client';
 import { Link2 } from 'lucide-react';
 import {
   activityProviderLabel,
@@ -238,7 +239,14 @@ function Review({ workout, close }: { workout: Workout; close: () => void }) {
   }, [request, id, revision, date, nonce]);
   const choice = result?.choices.find((c) => c.activity.id === selected) ?? result?.choices[0];
   return (
-    <Modal title="Ride recordings" description={workout.title} open onClose={close}>
+    <Modal
+      className="record-page ride-recordings"
+      back={close}
+      title="Ride recordings"
+      description={workout.title}
+      open
+      onClose={close}
+    >
       <div className="ride-source-review">
         <label>
           Find recordings by date
@@ -293,10 +301,13 @@ export function RideSourcesAction({
   data,
   selection,
 }: PluginPageProps & { selection?: ExtensionSelection }) {
+  const workout =
+    selection?.kind === 'workout' ? data.workouts.find((w) => w.id === selection.id) : undefined;
+  return <RideRecordings workout={workout} />;
+}
+export function RideRecordings({ workout, disabled }: { workout?: Workout; disabled?: boolean }) {
   const { publicDemo, disconnected } = useWorkspace();
   const [open, setOpen] = useState(false);
-  const workout =
-    selection?.kind === 'workout' ? data.workouts.find((w) => w.id === selection.id) : null;
   if (
     publicDemo ||
     !workout?.completion?.activityId ||
@@ -306,16 +317,13 @@ export function RideSourcesAction({
     return null;
   return (
     <>
-      <Button
-        type="button"
-        className="button"
-        variant="outline"
-        disabled={disconnected}
+      <DetailRow
+        icon={Link2}
+        label="Ride recordings"
+        detail="Review possible watch overlap"
+        disabled={disabled || disconnected}
         onClick={() => setOpen(true)}
-      >
-        <Link2 size={15} />
-        Ride recordings
-      </Button>
+      />
       {open && <Review workout={workout} close={() => setOpen(false)} />}
     </>
   );

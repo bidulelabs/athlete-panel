@@ -44,10 +44,18 @@ export function WorkspaceDraftBoundary({
   return <RegisterDraft.Provider value={registerDraft}>{children}</RegisterDraft.Provider>;
 }
 
-export function WorkspaceDraftForm({ children, onSubmit, ...props }: ComponentProps<'form'>) {
+export function WorkspaceDraftForm({
+  children,
+  onSubmit,
+  activeDraft = true,
+  ...props
+}: ComponentProps<'form'> & { activeDraft?: boolean }) {
   const { disconnected } = useWorkspace();
   const registerDraft = useContext(RegisterDraft);
-  useLayoutEffect(() => registerDraft?.(), [registerDraft]);
+  useLayoutEffect(
+    () => (activeDraft ? registerDraft?.() : undefined),
+    [registerDraft, activeDraft],
+  );
   return (
     <form {...props} onSubmit={disconnected ? (event) => event.preventDefault() : onSubmit}>
       {disconnected && (

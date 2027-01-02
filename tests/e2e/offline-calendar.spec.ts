@@ -1,3 +1,4 @@
+import { openRecordActions, editWorkout, expandExercise } from './record-details';
 import { openTools } from './navigation';
 import { PDFDocument } from 'pdf-lib';
 import { randomUUID } from 'node:crypto';
@@ -386,8 +387,9 @@ test('a linked workout stays open when the connection drops while viewing its re
     await goToCalendarDate(page, recording.localDate);
     await page.getByRole('button', { name: 'Open ' + title, exact: true }).click();
     const inspector = page.getByRole('complementary', { name: 'Workout details' });
-    const view = inspector.getByRole('button', { name: 'View imported activity' });
-    const unlink = inspector.getByRole('button', { name: 'Unlink activity' });
+    const actions = await openRecordActions(page);
+    const view = actions.getByRole('button', { name: 'View imported activity' });
+    const unlink = actions.getByRole('button', { name: 'Unlink activity' });
     const imported = page.getByRole('dialog', { name: recording.title, exact: true });
     await view.click();
     await expect(imported).toBeVisible();
@@ -397,10 +399,12 @@ test('a linked workout stays open when the connection drops while viewing its re
     await expect(imported).toHaveCount(0);
     await expect(inspector.getByRole('heading', { name: title })).toBeVisible();
     await expect(inspector.getByText('Completed', { exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'More actions' })).toHaveCount(0);
     await expect(view).toHaveCount(0);
     await expect(unlink).toHaveCount(0);
 
     await context.setOffline(false);
+    await openRecordActions(page);
     await expect(unlink).toBeVisible();
     await view.click();
     await expect(imported).toBeVisible();
@@ -905,7 +909,8 @@ for (const theme of ['light', 'dark']) {
       const strength = cold.locator('.inspector').filter({ hasText: strengthTitle });
       await expect(strength.getByRole('heading', { name: strengthTitle })).toBeInViewport();
       if (desktop) await expect(strength).toHaveJSProperty('scrollTop', 0);
-      await expect(strength.getByText('Split squat')).toBeVisible();
+      await expandExercise(strength, /Split squat/);
+      await strength.getByText('Instructions', { exact: true }).click();
       await expect(strength.getByText('Use the low step.')).toBeVisible();
       await cold.getByRole('button', { name: 'Close workout details' }).click();
       expect(await cold.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -1028,7 +1033,7 @@ for (const theme of ['light', 'dark']) {
           .getByRole('button', { name: new RegExp(title) })
           .first()
           .click();
-        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        const actions = await editWorkout(page);
         await input('Workout files').setInputFiles({
           name: 'circuit.pdf',
           mimeType: 'application/pdf',
@@ -1040,14 +1045,22 @@ for (const theme of ['light', 'dark']) {
           buffer: gif,
         });
         await page.getByRole('button', { name: 'Save workout', exact: true }).click();
+        await actions.getByRole('button', { name: 'Done' }).click();
+        await expandExercise(page.locator('.inspector'), /Squat/);
         await expect(page.getByRole('button', { name: 'Preview squat.gif' })).toBeVisible();
         await page.getByRole('button', { name: 'Log workout', exact: true }).click();
+        await page
+          .getByRole('dialog', { name: 'Log completion' })
+          .getByRole('button', { name: /02 Hip flexor stretch/ })
+          .click();
         await input('Exercise 2 log files').setInputFiles({
           name: 'after.gif',
           mimeType: 'image/gif',
           buffer: gif,
         });
+        await page.getByRole('button', { name: 'Review log' }).click();
         await page.getByRole('button', { name: 'Save completion' }).click();
+        await expandExercise(page.locator('.inspector'), /Hip flexor stretch/);
         await expect(page.getByRole('button', { name: 'Preview after.gif' })).toBeVisible();
         await page.getByRole('button', { name: 'Close workout details' }).click();
         await onlineDetails(page).click();
@@ -1059,6 +1072,7 @@ for (const theme of ['light', 'dark']) {
         await cold.getByRole('button', { name: 'Open ' + title, exact: true }).click();
         await expect(cold.getByText('after.gif')).toHaveCount(0);
         await expect(cold.locator('html')).toHaveAttribute('data-theme', theme);
+        await expandExercise(cold.locator('.inspector'), /Squat/);
         const thumb = cold.getByRole('button', { name: 'Preview squat.gif' });
         await expect(thumb.locator('img')).toBeVisible();
         await thumb.click();

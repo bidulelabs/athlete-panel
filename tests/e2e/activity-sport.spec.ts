@@ -71,8 +71,10 @@ for (const theme of ['light', 'dark'] as const) {
       const row = page.getByRole('row').filter({ has: page.locator(`time[datetime="${date}"]`) });
       await row.getByRole('button', { name: 'View Hiking', exact: true }).click();
       const hike = page.getByRole('dialog', { name: 'Hiking', exact: true });
-      await expect(hike.getByText('Linked to Approach hike')).toBeVisible();
-      await hike.getByRole('button', { name: 'Edit sport' }).click();
+      await expect(hike.getByRole('link', { name: 'Linked to Approach hike' })).toBeVisible();
+      const more = page.getByRole('dialog', { name: 'More actions' });
+      await hike.getByRole('button', { name: 'More actions' }).click();
+      await more.getByRole('button', { name: 'Correct sport' }).click();
       const editor = page.getByRole('dialog', { name: 'Edit sport' });
       const group = editor.getByRole('combobox', { name: 'Sport group', exact: true });
       await group.selectOption('winter_sports');
@@ -104,18 +106,22 @@ for (const theme of ['light', 'dark'] as const) {
       await editor.getByRole('button', { name: 'Save sport' }).click();
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
       const tour = page.getByRole('dialog', { name: 'Ski touring', exact: true });
-      await expect(tour.getByText('Recorded as Hiking by Apple Health')).toBeVisible();
-      await expect(tour.getByText('No workout linked.')).toBeVisible();
+      await expect(more.getByText('Recorded as Hiking by Apple Health')).toBeVisible();
+      await more.getByRole('button', { name: 'Done' }).click();
+      await expect(tour.getByText('Unlinked', { exact: true })).toBeVisible();
       await expect(tour).toBeVisible();
       await page.goto('/calendar');
       await goToCalendarDate(page, date);
       await page.getByRole('button', { name: 'Open activity Ski touring', exact: true }).click();
-      await tour.getByRole('button', { name: 'Link a workout', exact: true }).click();
+      await tour.getByRole('button', { name: 'More actions' }).click();
+      await more.getByRole('button', { name: 'Link a workout', exact: true }).click();
       const link = page.getByRole('dialog', { name: 'Link workout', exact: true });
       await link.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(tourId);
-      await link.getByRole('button', { name: 'Link a workout' }).click();
+      await link.getByRole('button', { name: 'Link workout' }).click();
+      await more.getByRole('button', { name: 'Done' }).click();
       await expect(tour.getByRole('button', { name: 'Planned ski tour' })).toBeVisible();
-      await tour.getByRole('button', { name: 'Edit sport' }).click();
+      await tour.getByRole('button', { name: 'More actions' }).click();
+      await more.getByRole('button', { name: 'Correct sport' }).click();
       expect(await editor.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
       if (theme === 'light') await group.selectOption('hiking');
       const save = editor.getByRole('button', { name: 'Save sport' });
@@ -130,9 +136,11 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(confirmation).toContainText('“Planned ski tour” will return to Planned');
       await expect(confirmation).not.toContainText('recorded weights');
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
-      await expect(hike.getByRole('button', { name: 'Edit sport' })).toBeVisible();
-      await expect(hike.getByText('Recorded as Hiking by Apple Health')).toHaveCount(0);
-      await expect(hike.getByText('No workout linked.')).toBeVisible();
+      await expect(editor).toHaveCount(0);
+      await expect(more.getByRole('button', { name: 'Correct sport' })).toBeVisible();
+      await expect(more.getByText('Recorded as Hiking by Apple Health')).toHaveCount(0);
+      await more.getByRole('button', { name: 'Done' }).click();
+      await expect(hike.getByText('Unlinked', { exact: true })).toBeVisible();
     } finally {
       await upload({ eliminati: [watch.uuid] });
       const commands = (await readWorkouts())

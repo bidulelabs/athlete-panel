@@ -57,10 +57,7 @@ for (const theme of ['light', 'dark']) {
 
       await page.goto(`/calendar?date=${date}`);
       await page.getByRole('button', { name: 'Open activity Hiking', exact: true }).click();
-      await page
-        .getByRole('dialog', { name: 'Hiking', exact: true })
-        .getByRole('button', { name: 'Link a workout', exact: true })
-        .click();
+      await linkUsingMore(page);
       const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
       await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
       await expect(
@@ -69,7 +66,9 @@ for (const theme of ['light', 'dark']) {
         ),
       ).toBeVisible();
       await expect(linking).toBeVisible();
-      await linking.getByRole('button', { name: 'Create a workout from this activity' }).click();
+      await linking.getByRole('button', { name: 'Create from recording' }).click();
+      await page.getByRole('button', { name: 'Create & link' }).click();
+      await expect(page.getByRole('dialog', { name: 'Create from recording' })).toHaveCount(0);
       await expect(page.getByRole('dialog', { name: 'Link workout', exact: true })).toHaveCount(0);
 
       const created = (await readWorkouts()).filter((workout) => workout.title === 'Hiking');
@@ -125,21 +124,14 @@ for (const theme of ['light', 'dark']) {
 
       await page.goto(`/calendar?date=${date}`);
       await page.getByRole('button', { name: 'Open activity Running', exact: true }).click();
-      await page
-        .getByRole('dialog', { name: 'Running', exact: true })
-        .getByRole('button', { name: 'Link a workout', exact: true })
-        .click();
+      await linkUsingMore(page);
       const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
       const picker = linking.getByRole('combobox', { name: 'Workout', exact: true });
       await expect(picker).toBeVisible();
-      await expect(
-        linking.getByRole('button', { name: 'Create a workout from this activity' }),
-      ).toBeVisible();
+      await expect(linking.getByRole('button', { name: 'Create from recording' })).toBeVisible();
       await picker.selectOption(plannedId);
-      await expect(linking.locator('p[aria-live="polite"]')).toContainText(
-        'Running · Road running',
-      );
-      await linking.getByRole('button', { name: 'Link a workout', exact: true }).press('Enter');
+      await expect(linking.locator('[aria-live="polite"]')).toContainText('Running · Road running');
+      await linking.getByRole('button', { name: 'Link workout', exact: true }).press('Enter');
       await expect(linking).toHaveCount(0);
       await page.reload();
       const card = page.getByRole('button', { name: 'Open Planned road run', exact: true });
@@ -164,7 +156,8 @@ for (const theme of ['light', 'dark']) {
       });
 
       const details = await openActivityInActivities(page, date, 'Running');
-      await details.getByRole('button', { name: 'Edit sport' }).click();
+      await details.getByRole('button', { name: 'More actions' }).click();
+      await page.getByRole('button', { name: 'Correct sport' }).click();
       const editor = page.getByRole('dialog', { name: 'Edit sport' });
       await editor.getByRole('combobox', { name: 'Sport subgroup' }).selectOption('trail_running');
       await editor.getByRole('button', { name: 'Save sport' }).click();
@@ -197,6 +190,13 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+async function linkUsingMore(page: Page) {
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page
+    .getByRole('dialog', { name: 'More actions' })
+    .getByRole('button', { name: 'Link a workout' })
+    .click();
+}
 async function openActivityInActivities(page: Page, date: string, title: string) {
   await page.goto('/activities');
   await chooseHistoryDate(page, date);
@@ -227,13 +227,19 @@ test('Activities opens the link window and creates a workout from the activity',
   try {
     await upload({ allenamenti: [watch] });
     const details = await openActivityInActivities(page, date, 'Hiking');
-    await expect(details.getByText('No workout linked.')).toBeVisible();
-    await details.getByRole('button', { name: 'Link a workout', exact: true }).click();
+    await expect(details.getByText('Unlinked')).toBeVisible();
+    await linkUsingMore(page);
     const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
     await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
-    await linking.getByRole('button', { name: 'Create a workout from this activity' }).click();
+    await linking.getByRole('button', { name: 'Create from recording' }).click();
+    await page.getByRole('button', { name: 'Create & link' }).click();
+    await expect(page.getByRole('dialog', { name: 'Create from recording' })).toHaveCount(0);
     await expect(linking).toHaveCount(0);
-    await expect(details.getByText('Linked to Hiking')).toBeVisible();
+    await page
+      .getByRole('dialog', { name: 'More actions' })
+      .getByRole('button', { name: 'Done' })
+      .click();
+    await expect(details.getByRole('link', { name: 'Linked to Hiking' })).toBeVisible();
 
     const created = (await readWorkouts()).filter((workout) => workout.title === 'Hiking');
     expect(created).toHaveLength(1);
@@ -288,7 +294,7 @@ test('Activities links to a workout and lists the same-day workout first', async
         values: { id, title, sport: 'hiking', schedule: { kind: 'independent', date: day } },
       });
     const details = await openActivityInActivities(page, date, 'Hiking');
-    await details.getByRole('button', { name: 'Link a workout', exact: true }).click();
+    await linkUsingMore(page);
     const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
     const options = linking
       .getByRole('combobox', { name: 'Workout', exact: true })
@@ -297,9 +303,13 @@ test('Activities links to a workout and lists the same-day workout first', async
     await expect(options.nth(1)).toHaveText(/^Same day · .* · Hike the same day/);
     await expect(options.nth(2)).toHaveText(/^(?!Same day).* · Hike a year earlier/);
     await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(sameDayId);
-    await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
+    await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
     await expect(linking).toHaveCount(0);
-    await expect(details.getByText('Linked to Hike the same day')).toBeVisible();
+    await page
+      .getByRole('dialog', { name: 'More actions' })
+      .getByRole('button', { name: 'Done' })
+      .click();
+    await expect(details.getByRole('link', { name: 'Linked to Hike the same day' })).toBeVisible();
     expect((await readWorkout(sameDayId, date))!.completion.activityId).toEqual(expect.any(String));
     expect((await readWorkout(earlierId, yearEarlier))!.completion).toBeNull();
   } finally {
@@ -339,8 +349,9 @@ test('a workout with no compatible activity points to the import pages and to Ac
       },
     });
     await page.goto(`/calendar?date=${date}&workout=${workoutId}`);
+    await page.getByRole('button', { name: 'More actions' }).click();
     await page
-      .getByRole('complementary', { name: 'Workout details' })
+      .getByRole('dialog', { name: 'More actions' })
       .getByRole('button', { name: 'Link an activity', exact: true })
       .click();
     const linking = page.getByRole('dialog', { name: 'Link an activity', exact: true });
@@ -391,24 +402,235 @@ test('an activity with an unresolved sport is not offered a created workout', as
     await upload({ allenamenti: [watch] });
     await page.goto(`/calendar?date=${date}`);
     await page.locator('button[aria-label^="Open activity"]').first().click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Link a workout', exact: true })
-      .click();
-    const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
-    await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
-    await expect(
-      linking.getByRole('button', { name: 'Create a workout from this activity' }),
-    ).toHaveCount(0);
-    await expect(
-      linking.getByText(/Choose it with Edit sport in the activity window/),
-    ).toBeVisible();
-    await expect(
-      linking.getByText(
-        /Schedule a workout with the same sport group before linking, or create one/,
-      ),
-    ).toHaveCount(0);
+    const details = page.getByRole('dialog');
+    await expect(details.getByText('Resolve the imported sport before linking.')).toBeVisible();
+    await expect(details.getByRole('button', { name: 'Link a workout' })).toHaveCount(0);
+    await expect(details.getByRole('button', { name: 'Create from recording' })).toHaveCount(0);
+    await details.getByRole('button', { name: 'Correct sport' }).click();
+    await expect(page.getByRole('dialog', { name: 'Edit sport' })).toBeVisible();
   } finally {
     await upload({ eliminati: [watch.uuid] });
+  }
+});
+
+test(
+  'linked run keeps its watch facts through dirty close, resize, refusal and feedback retry',
+  { tag: '@smoke' },
+  async ({ page, baseURL }) => {
+    const date = randomDate(),
+      id = randomUUID();
+    const watch = appleWorkout(1, {
+      uuid: randomUUID(),
+      fonte: 'Watchletic',
+      inizio: date + 'T09:00:00Z',
+      fine: date + 'T10:22:00Z',
+      durata_s: 4920,
+      distanza_m: 13700,
+    });
+    await signIn(page, 'light');
+    const upload = await pairAppleHealth(page, baseURL!);
+    async function read() {
+      const response = await page.request.get('/api/workspace?from=' + date + '&to=' + date);
+      const { state }: { state: WorkspaceState } = await response.json();
+      return state.workouts.find((w) => w.id === id);
+    }
+    try {
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.create',
+        values: {
+          id,
+          title: 'Test AeT',
+          sport: 'running',
+          durationSeconds: 5100,
+          schedule: { kind: 'independent', date },
+        },
+      });
+      await upload({ allenamenti: [watch] });
+      const before = await read();
+      expect(before?.completion).toMatchObject({
+        source: 'apple-health',
+        durationSeconds: 4920,
+        distanceMeters: 13700,
+      });
+      await page.goto('/calendar?date=' + date + '&workout=' + id);
+      const panel = page.getByRole('complementary', { name: 'Workout details' });
+      const note = panel.getByLabel(/Personal note/);
+      await expect(panel).toContainText('82 min');
+      await expect(panel).toContainText('3 min under plan');
+      await panel.getByRole('button', { name: 'Effort 3 of 10' }).click();
+      await note.fill('Flat route, steady run');
+      await note.press('Escape');
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+      for (const width of [1536, 1535, 320]) {
+        await page.setViewportSize({ width, height: width === 320 ? 640 : 900 });
+        await expect(page.getByRole('dialog', { name: 'Workout details' })).toHaveCount(
+          width === 1536 ? 0 : 1,
+        );
+        await expect(note).toHaveValue('Flat route, steady run');
+      }
+      const route = '**/api/plugins/training/mutate';
+      const keys: string[] = [];
+      await page.route(route, (intercept) => {
+        keys.push(intercept.request().postDataJSON().idempotencyKey);
+        return keys.length === 1
+          ? intercept.fulfill({ status: 422, json: { error: 'No change saved' } })
+          : intercept.continue();
+      });
+      await panel.getByRole('button', { name: 'Save feedback' }).click();
+      await expect(note).toHaveValue('Flat route, steady run');
+      await panel.getByRole('button', { name: 'Retry feedback' }).click();
+      await expect.poll(async () => (await read())?.completion?.rpe).toBe(3);
+      await expect(panel.getByRole('button', { name: 'Save feedback' })).toBeDisabled();
+      expect(keys).toEqual([expect.any(String), keys[0]]);
+      await page.reload();
+      await expect(panel.locator('.completion-notes')).toHaveText('Flat route, steady run');
+      await panel.getByRole('button', { name: 'Edit note' }).click();
+      await expect(note).toHaveValue('Flat route, steady run');
+      expect((await read())?.completion).toEqual({
+        ...before?.completion,
+        notes: 'Flat route, steady run',
+        rpe: 3,
+      });
+      await panel.getByRole('button', { name: 'More actions' }).click();
+      const more = page.getByRole('dialog', { name: 'More actions' });
+      await more.getByRole('button', { name: 'Unlink activity' }).click();
+      await page.getByRole('button', { name: 'Keep linked' }).click();
+      await more.getByRole('button', { name: 'Done' }).click();
+      expect(keys).toHaveLength(2);
+
+      // A newer note on a second device requires an explicit choice, and
+      // the inline editor stays usable after the reviewed save.
+      await note.fill('Steady finish');
+      const current = await read();
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.complete',
+        id,
+        expectedRevision: current!.revision,
+        values: {
+          status: 'completed',
+          performedDate: current!.completion!.performedDate,
+          notes: 'Easy finish',
+        },
+      });
+      await panel.getByRole('button', { name: 'Save feedback' }).click();
+      await panel.getByRole('button', { name: 'Reload saved data' }).click();
+      const reviewed = panel.getByRole('button', { name: 'Save reviewed changes' });
+      await expect(reviewed).toBeDisabled();
+      const completionAction = panel.getByRole('button', { name: 'Edit completion' });
+      await expect(completionAction).toHaveCount(0);
+      await expect(panel).toContainText('Easy finish');
+      await panel.getByLabel('Keep for Notes').selectOption('draft');
+      await reviewed.click();
+      await expect(panel.locator('.completion-notes')).toHaveText('Steady finish');
+      await expect(reviewed).toHaveCount(0);
+      await panel.getByRole('button', { name: 'More actions' }).click();
+      await expect(more.getByRole('button', { name: 'Edit completion' })).toBeEnabled();
+      await more.getByRole('button', { name: 'Done' }).click();
+      await panel.getByRole('button', { name: 'Effort 4 of 10' }).click();
+      await panel.getByRole('button', { name: 'Save feedback' }).click();
+      await expect
+        .poll(async () => (await read())?.completion)
+        .toEqual({
+          ...before?.completion,
+          notes: 'Steady finish',
+          rpe: 4,
+        });
+    } finally {
+      await upload({ eliminati: [watch.uuid] });
+      const saved = await read();
+      if (saved && !saved.completion)
+        await ownerCommand(page, baseURL!, {
+          action: 'workout.delete',
+          id,
+          expectedRevision: saved.revision,
+        });
+    }
+  },
+);
+
+test('two same-day plans show exact differences and only the confirmed workout changes', async ({
+  page,
+  baseURL,
+}) => {
+  const date = randomDate(),
+    easy = randomUUID(),
+    steady = randomUUID();
+  const watch = appleWorkout(1, {
+    uuid: randomUUID(),
+    attivita: 'running',
+    fonte: 'Watchletic',
+    inizio: date + 'T09:24:00Z',
+    fine: date + 'T10:16:50Z',
+    durata_s: 3170,
+    distanza_m: 10000,
+  });
+  await signIn(page, 'light');
+  const upload = await pairAppleHealth(page, baseURL!);
+  const read = async () => {
+    const response = await page.request.get('/api/workspace?from=' + date + '&to=' + date);
+    const { state }: { state: WorkspaceState } = await response.json();
+    return state.workouts.filter((w) => w.id === easy || w.id === steady);
+  };
+  try {
+    await upload({ allenamenti: [watch] });
+    for (const [id, title, durationSeconds, distanceMeters] of [
+      [easy, 'Easy road run', 3000, 9000],
+      [steady, 'Steady 10K', 3300, 10000],
+    ] as const) {
+      await ownerCommand(page, baseURL!, {
+        action: 'workout.create',
+        values: {
+          id,
+          title,
+          sport: 'running',
+          durationSeconds,
+          distanceMeters,
+          schedule: { kind: 'independent', date },
+        },
+      });
+    }
+    const before = await read();
+    const details = await openActivityInActivities(page, date, 'Running');
+    const link = page.getByRole('dialog', { name: 'Review link', exact: true });
+    const review = details.getByRole('button', { name: /Easy road run/ });
+    await expect(review).toContainText('2:50 longer');
+    await review.click();
+    await expect(link.getByRole('heading', { name: 'Easy road run' })).toBeVisible();
+    await link.getByRole('button', { name: 'Keep unlinked' }).click();
+    await expect(review).toBeFocused();
+    expect(await read()).toEqual(before);
+    await details.getByRole('button', { name: /Steady 10K/ }).click();
+    await expect(link.getByRole('heading', { name: 'Steady 10K' })).toBeVisible();
+    await expect(link).toContainText('2:10 shorter · Same distance');
+    await link.getByRole('button', { name: 'Link workout', exact: true }).click();
+    await expect(details.getByRole('link', { name: 'Linked to Steady 10K' })).toBeVisible();
+    await details.getByRole('button', { name: 'Unlink activity' }).click();
+    const keep = page.getByRole('button', { name: 'Keep linked' });
+    await expect(keep).toBeFocused();
+    await keep.click();
+    const after = await read();
+    expect(after.find((w) => w.id === easy)).toEqual(before.find((w) => w.id === easy));
+    expect(after.find((w) => w.id === steady)?.completion).toMatchObject({
+      durationSeconds: 3170,
+      distanceMeters: 10000,
+      linkMethod: 'manual',
+    });
+    await page.goto('/calendar?date=' + date + '&workout=' + steady);
+    const panel = page.getByRole('complementary', { name: 'Workout details' });
+    await expect(panel).toContainText('Linked manually');
+    await panel.getByRole('button', { name: /Apple Health.*Read-only/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Running', exact: true })).toContainText('52:50');
+  } finally {
+    await upload({ eliminati: [watch.uuid] });
+    // Deleting one of two workouts on the same day can resequence its sibling.
+    for (const id of [steady, easy]) {
+      const w = (await read()).find((item) => item.id === id);
+      if (w && !w.completion)
+        await ownerCommand(page, baseURL!, {
+          action: 'workout.delete',
+          id: w.id,
+          expectedRevision: w.revision,
+        });
+    }
   }
 });

@@ -69,6 +69,19 @@ async function preview(page: Page, sessionExpires?: string) {
   return { data, writes: () => writes };
 }
 
+function actions(page: Page) {
+  return page.getByRole('dialog', { name: 'More actions', exact: true });
+}
+
+async function editFromDetails(page: Page) {
+  const panel = actions(page);
+  await page
+    .getByRole('complementary', { name: 'Workout details' })
+    .getByRole('button', { name: 'More actions' })
+    .click();
+  await panel.getByRole('button', { name: 'Edit workout', exact: true }).click();
+}
+
 test('read-only prescription retains repeat structure, all targets, notes and display units', async ({
   page,
 }, info) => {
@@ -131,8 +144,8 @@ test('WD-01: planned totals match the calendar while steps keep their own units'
     await page.reload();
     await expect(card.locator('.calendar-session-planned')).toContainText(total);
     await card.click();
-    await expect(inspector.locator('.inspector-subtitle')).toContainText(total);
-    await expect(inspector.locator('.inspector-overview')).toHaveText(step);
+    await expect(inspector.locator('.record-numbers')).toContainText(total);
+    await expect(inspector.locator('.record-numbers')).not.toContainText(step);
     await expect(inspector.getByRole('region', { name: 'Workout prescription' })).toContainText(
       step,
     );
@@ -197,7 +210,7 @@ test('WD-01/04/05/07: the planned effort leads into grouped instructions and a r
     else await card.press('Enter');
     await expect(close).toBeFocused();
     await expect(inspector.getByRole('heading', { name: 'Completion' })).toHaveCount(0);
-    await expect(inspector).toContainText('Planned 1h 15m');
+    await expect(inspector.locator('.record-numbers')).toContainText('75 min');
     await expect(group.getByRole('listitem')).toHaveCount(2);
     await expect(group).toContainText('Spin easy and reset breathing.');
     for (const [width, height] of mobile
@@ -247,8 +260,8 @@ test('WD-01/04/05/07: the planned effort leads into grouped instructions and a r
       units === 'metric' ? '50 m' : '54.68 yd',
     );
     await expect(inspector.getByRole('link')).toHaveCount(0);
-    await expect(inspector.locator('.inspector-subtitle')).toHaveText(
-      units === 'metric' ? 'Planned 0.5 km' : 'Planned 0.3 mi',
+    await expect(inspector.locator('.record-numbers')).toContainText(
+      units === 'metric' ? '500 m' : '547 yd',
     );
     await expect(inspector).toBeVisible();
     await close.click();
@@ -300,12 +313,18 @@ test('WD-04/05: long instructions, unknown loads and removed exercises preserve 
   await page.getByRole('button', { name: title }).click();
   const sheet = page.getByRole('complementary', { name: 'Workout details' });
   await expect(sheet.getByRole('heading', { name: title })).toBeVisible();
-  await expect(sheet.getByText('Planned', { exact: true })).toBeVisible();
+  await expect(sheet.getByText('0 of 1 exercises with sets')).toBeVisible();
   const rows = sheet.getByRole('region', { name: 'Strength prescription' }).getByRole('listitem');
   await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText(instructions);
+  const first = rows
+    .first()
+    .getByRole('button', { name: /Side plank/ })
+    .first();
+  if ((await first.getAttribute('aria-expanded')) === 'false') await first.click();
+  await rows.first().getByText('Instructions', { exact: true }).click();
+  await expect(rows.first().getByText(instructions)).toBeVisible();
   await expect(rows.first()).not.toContainText('Planned load');
-  await expect(rows.first()).toContainText('Unlogged');
+  await expect(rows.first()).toContainText('No sets');
   await expect(rows.last()).toContainText('Former squat');
   await expect(rows.last()).toContainText('No longer prescribed');
   await expect(rows.last()).toContainText('0 kg added');
@@ -335,7 +354,7 @@ test('overlay contains keyboard focus, closes one layer at a time, and preserves
     ).toBe(true);
     await page.keyboard.press('Tab');
     await expect(close).toBeFocused();
-    await inspector.getByRole('button', { name: 'Delete workout', exact: true }).focus();
+    await inspector.getByRole('button', { name: 'Log workout', exact: true }).focus();
     await page.keyboard.press('Tab');
     expect(
       await page.evaluate(
@@ -378,7 +397,7 @@ test('overlay contains keyboard focus, closes one layer at a time, and preserves
   await expect(completion).not.toBeVisible();
   await expect(inspector).toBeVisible();
   await expect(inspector.getByRole('button', { name: 'Log workout', exact: true })).toBeFocused();
-  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editFromDetails(page);
   const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
   await editor
     .getByLabel('Workout description')
@@ -402,7 +421,9 @@ test('overlay contains keyboard focus, closes one layer at a time, and preserves
         .evaluate((element) => element.getAttribute('data-overlay') === 'true'),
     )
     .toBe(info.project.name === 'desktop');
-  await expect(inspector.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
+  // The new layout remounts the inspector after the editor closes.
+  await expect(actions(page)).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'More actions' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(inspector).not.toBeVisible();
   await expect(trigger).toBeFocused();
@@ -442,9 +463,9 @@ test('long details reflow at narrow and landscape widths while close and logging
   const inspector = page.getByRole('complementary', { name: 'Workout details' });
   for (const width of [320, 768, 1024]) {
     await page.setViewportSize({ width, height: width === 768 ? 390 : 640 });
-    await inspector
-      .getByRole('button', { name: 'Delete workout', exact: true })
-      .scrollIntoViewIfNeeded();
+    await inspector.evaluate((e) => {
+      e.scrollTop = e.scrollHeight;
+    });
     expect(await inspector.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );
@@ -519,7 +540,7 @@ test('logging a future workout starts on today and cannot pick a later date', as
   await preview(page);
   await page.getByRole('button', { name: 'Threshold intervals' }).click();
   const inspector = page.getByRole('complementary', { name: 'Workout details' });
-  await expect(inspector.getByText('Training early?', { exact: false })).toBeVisible();
+  await expect(inspector.getByText('Log only if performed early.', { exact: false })).toBeVisible();
   await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
   const completion = page.getByRole('dialog', { name: 'Log completion', exact: true });
   const date = completion.getByLabel('Performed date');
@@ -542,11 +563,13 @@ test('a save finishing after a week change reloads the new week', async ({ page 
   });
   await page.getByRole('button', { name: 'Short easy run' }).click();
   const inspector = page.getByRole('complementary', { name: 'Workout details' });
-  await inspector.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await inspector.getByRole('button', { name: 'More actions' }).click();
+  await actions(page).getByRole('button', { name: 'Duplicate', exact: true }).click();
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Duplicate workout', exact: true })
     .click();
+  await actions(page).getByRole('button', { name: 'Done' }).click();
   const nextWeekLoaded = page.waitForResponse((response) =>
     response.url().includes('/api/workspace?from=2030-01-14'),
   );
@@ -573,11 +596,12 @@ test('imperial edits keep stored distances the owner did not change', async ({ p
   });
   await page.getByRole('button', { name: 'Short easy run' }).click();
   const inspector = page.getByRole('complementary', { name: 'Workout details' });
-  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editFromDetails(page);
   await page.getByLabel('Workout title').fill('Short easy run, renamed');
   await page.getByRole('button', { name: 'Save workout', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]!.values.distanceMeters).toBe(10000);
+  await actions(page).getByRole('button', { name: 'Done' }).click();
   await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
   await page.getByRole('button', { name: 'Save completion', exact: true }).click();
   await expect.poll(() => sent.length).toBe(2);
@@ -635,11 +659,12 @@ test('edits keep stored durations the owner did not change', async ({ page }) =>
   });
   await page.getByRole('button', { name: 'Short easy run' }).click();
   const inspector = page.getByRole('complementary', { name: 'Workout details' });
-  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editFromDetails(page);
   await page.getByLabel('Workout title').fill('Short easy run, renamed');
   await page.getByRole('button', { name: 'Save workout', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]!.values.durationSeconds).toBe(31);
+  await actions(page).getByRole('button', { name: 'Done' }).click();
   await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
   await page.getByRole('button', { name: 'Save completion', exact: true }).click();
   await expect.poll(() => sent.length).toBe(2);
@@ -780,10 +805,7 @@ test('saving a workout keeps a stored pace target the owner did not change', asy
     await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
   });
   await page.getByRole('button', { name: 'Threshold intervals' }).click();
-  await page
-    .getByRole('complementary', { name: 'Workout details' })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
+  await editFromDetails(page);
   await expect(page.getByLabel('Minimum').last()).toHaveValue('8:03');
   await expect(page.getByLabel('Maximum').last()).toHaveValue('8:51');
   await page.getByLabel('Workout title').fill('Threshold intervals, renamed');
@@ -811,10 +833,7 @@ test('saving a workout keeps stored paces that the new field format cannot show'
     await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
   });
   await page.getByRole('button', { name: 'Threshold intervals' }).click();
-  await page
-    .getByRole('complementary', { name: 'Workout details' })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
+  await editFromDetails(page);
   await expect(page.getByLabel('Minimum').last()).toHaveValue('0:00');
   await expect(page.getByLabel('Maximum').last()).toHaveValue('1072:54');
   await page.getByLabel('Workout title').fill('Threshold intervals, renamed');
@@ -855,10 +874,7 @@ test('deleting an edited pace interval keeps the next interval pace untouched', 
     await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
   });
   await page.getByRole('button', { name: 'Threshold intervals' }).click();
-  await page
-    .getByRole('complementary', { name: 'Workout details' })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
+  await editFromDetails(page);
   await page.getByLabel('Maximum').first().fill('9:00');
   await page.getByRole('button', { name: 'Remove interval' }).first().click();
   await expect(page.getByLabel('Maximum')).toHaveValue('1072:54');
@@ -884,10 +900,7 @@ test('a minimum typed to look like the maximum stays below it', async ({ page })
     await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
   });
   await page.getByRole('button', { name: 'Threshold intervals' }).click();
-  await page
-    .getByRole('complementary', { name: 'Workout details' })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
+  await editFromDetails(page);
   await expect(page.getByLabel('Maximum').last()).toHaveValue('8:03');
   await page.getByLabel('Minimum').last().fill('8:03');
   const reloaded = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
@@ -951,10 +964,7 @@ const longWorkoutSteps = [
 
 async function openWorkoutEditor(page: Page) {
   await page.getByRole('button', { name: 'Threshold intervals' }).click();
-  await page
-    .getByRole('complementary', { name: 'Workout details' })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
+  await editFromDetails(page);
   const editor = page.getByRole('dialog', { name: 'Edit workout' });
   await expect(editor.getByLabel('Workout title')).toBeVisible();
   return editor;
@@ -1120,6 +1130,10 @@ test('WD-03/06: an in-flight log resists accidental dismissal and a stale respon
     await log.click();
     await duration.fill('12');
     await dialog.getByRole('button', { name, exact: true }).click();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(duration).toHaveValue('12');
+    await dialog.getByRole('button', { name, exact: true }).click();
+    await confirm.getByRole('button', { name: 'Discard changes' }).click();
     await expect(confirm).toHaveCount(0);
     await expect(log).toBeFocused();
   }
@@ -1146,10 +1160,7 @@ for (const dismiss of [
     await dismiss.run(page);
     await prompt.getByRole('button', { name: 'Discard changes', exact: true }).click();
     await expect(editor).toHaveCount(0);
-    await page
-      .getByRole('complementary', { name: 'Workout details' })
-      .getByRole('button', { name: 'Edit', exact: true })
-      .click();
+    await actions(page).getByRole('button', { name: 'Edit workout', exact: true }).click();
     await expect(editor.getByLabel('Workout title')).toHaveValue('Threshold intervals');
     expect(writes()).toBe(0);
   });
@@ -1162,14 +1173,13 @@ test('a workout editor with nothing changed closes at once on Escape and on a ta
   const editor = await openWorkoutEditor(page);
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
-  const inspector = page.getByRole('complementary', { name: 'Workout details' });
-  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await actions(page).getByRole('button', { name: 'Edit workout', exact: true }).click();
   const title = editor.getByLabel('Workout title');
   await title.fill('Threshold intervals, longer');
   await title.fill('Threshold intervals');
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
-  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  await actions(page).getByRole('button', { name: 'Edit workout', exact: true }).click();
   // The third editor has just mounted. Wait for its input to be focused
   // and actionable before sending a raw touch at the backdrop.
   await expect(title).toBeFocused();
@@ -1242,10 +1252,15 @@ test('a disconnected plan inspector can open drafts but cannot write until recon
   const button = (name: string) => inspector.getByRole('button', { name, exact: true });
   await expect(button('Complete as planned')).toBeEnabled();
   await context.setOffline(true);
-  for (const name of ['Complete as planned', 'Duplicate', 'Move earlier in day', 'Delete workout'])
-    await expect(button(name)).toBeDisabled();
-  for (const name of ['Log workout', 'Link an activity']) await expect(button(name)).toBeEnabled();
-  await button('Edit').click();
+  await expect(button('Complete as planned')).toBeDisabled();
+  await expect(button('Log workout')).toBeEnabled();
+  await button('More actions').click();
+  const panel = actions(page);
+  await panel.getByText('Reorder day', { exact: true }).click();
+  for (const name of ['Duplicate', 'Move earlier in day', 'Delete workout'])
+    await expect(panel.getByRole('button', { name, exact: true })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Link an activity' })).toBeEnabled();
+  await actions(page).getByRole('button', { name: 'Edit workout', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit workout' });
   await expect(editor.getByRole('status')).toContainText('You’re offline');
   const title = editor.getByLabel('Workout title');
@@ -1256,6 +1271,7 @@ test('a disconnected plan inspector can open drafts but cannot write until recon
   await expect(save).toBeEnabled();
   await expect(title).toHaveValue('Shorter intervals');
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await panel.getByRole('button', { name: 'Done' }).click();
   await expect(button('Complete as planned')).toBeEnabled();
   expect(writes()).toBe(0);
 });

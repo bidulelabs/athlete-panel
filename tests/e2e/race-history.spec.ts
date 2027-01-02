@@ -1,3 +1,4 @@
+import { openRecordActions, done } from './record-details';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -65,7 +66,8 @@ test('race activity edits use the refreshed race day and survive reloading a sta
   await expect(row.getByRole('button', { name: 'Manage GPS track' })).toBeFocused();
   await page.getByRole('button', { name: 'View activity', exact: true }).click();
   const details = page.getByRole('dialog', { name: title, exact: true });
-  const edit = details.getByRole('button', { name: 'Edit sport' });
+  const actions = await openRecordActions(page);
+  const edit = actions.getByRole('button', { name: 'Correct sport' });
   const editor = page.getByRole('dialog', { name: 'Edit sport' });
   const subgroup = editor.getByRole('combobox', { name: 'Sport subgroup' });
   await edit.click();
@@ -92,11 +94,18 @@ test('race activity edits use the refreshed race day and survive reloading a sta
   } finally {
     release();
   }
+  await expect(edit).toBeEnabled();
+  await done(actions);
   await expect(details).toContainText(/trail running/i);
+  await openRecordActions(page);
   await edit.click();
   await expect(subgroup).toHaveValue('trail_running');
   await editor.getByRole('button', { name: 'Use imported sport' }).click();
+  await expect(editor).toBeHidden();
+  await done(actions);
+  await expect(details).toBeVisible();
   await expect(details).not.toContainText(/trail running/i);
+  await openRecordActions(page);
   await edit.click();
   await subgroup.selectOption('trail_running');
   const other = await page.request.post('/api/plugins/activity-records/set-sport', {
@@ -114,6 +123,8 @@ test('race activity edits use the refreshed race day and survive reloading a sta
   await editor.getByRole('button', { name: 'Keep editing with this version' }).click();
   await expect(subgroup).toHaveValue('trail_running');
   await editor.getByRole('button', { name: 'Save sport' }).click();
+  await expect(editor).toBeHidden();
+  await done(actions);
   await expect(details).toContainText(/trail running/i);
 });
 

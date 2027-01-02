@@ -87,15 +87,17 @@ Sessions logged by hand (completion source **Manual**, not skipped) are rows of 
 
 ### Activity details
 
-The Calendar and Activities popups share the same measurements. Positive recorded duration and distance give average pace for runs and average speed for rides, in the athlete's units. Peak heart rate and elevation loss appear when supplied. Local start time uses the athlete's timezone, or the browser timezone when no profile is available. **More details** holds UTC, the calendar date source and available Garmin load and power values.
+Calendar and Activities use the same recording detail. Top-level records dock on wide screens, while a recording opened from an editor stays modal. Show sport-relevant measurements with local time, source and any inferred date. Same-day choices show signed differences in words and open a review with the chosen target. The all-date picker remains available. Selecting a plan does not commit a link. Explain replacement of manual actuals before confirmation. For linked workouts, focus **Keep linked** first when reviewing unlink. Explain that unlink keeps the recording but clears the workout log, feedback and file associations. The original files stay in the library.
+
+The Calendar and Activities popups share the same measurements. Positive recorded duration and distance give average pace for runs and average speed for rides, in the athlete's units. Peak heart rate and elevation loss appear when supplied. Local start time uses the athlete's timezone, or the browser timezone when no profile is available. The source row opens **Source & time** with UTC and the calendar date source. The measurements view includes available Garmin load and power values.
 
 **Heart-rate zones** shows five bars with recorded durations when Garmin supplies time in zone. Shares use the sum of recorded zone time and appear when all five durations are known and their sum is positive. Partial data shows the known times and labels unavailable zones. A measured zero shows **0s**.
 
 Apple Health runs and rides with usable readings show **Athlete Panel running zones** or **Athlete Panel cycling zones**. Each bar displays its BPM range, duration and share of covered time. The popup shows the covered portion of the workout’s elapsed time. Charts use current profile thresholds, and readings with no qualifying intervals leave the chart hidden. When thresholds are missing, the popup links to **Settings → Profile & zones**. [Apple Health heart-rate import](apple-health-import.md#heart-rate-zones)
 
-In **Activities**, the window of a linked activity reads **Linked to <workout title>** as a link: it opens Calendar on the workout's day with the workout open ([test](../../tests/e2e/activity-linked-workout-link.spec.ts)).
+In **Activities**, the window of a linked activity shows the title under **Linked workout**. The link opens Calendar on the workout's day with the workout open ([test](../../tests/e2e/activity-linked-workout-link.spec.ts)).
 
-In **Activities**, the window of an unlinked activity reads **No workout linked.** with **Link a workout**. It opens the same **Link workout** window as Calendar: compatible workouts across dates with the same-day one first, and **Create a workout from this activity** ([test](../../tests/e2e/activity-create-workout.spec.ts)).
+In **Activities**, the window of an unlinked activity offers individual reviews of compatible plans on the same day and **Create from recording** when eligible. For other dates, **More actions → Link a workout** opens the same **Link workout** window as Calendar with compatible workouts across dates, including same-day candidates first ([test](../../tests/e2e/activity-create-workout.spec.ts)).
 
 ### Correct an activity’s sport
 

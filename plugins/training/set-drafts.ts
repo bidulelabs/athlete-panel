@@ -67,3 +67,15 @@ export function withoutSet(sets: RecordedSets, index: number): RecordedSets | nu
     details: sets.details?.filter((_, i) => i !== index),
   };
 }
+
+/** A repeat is a new performed set. Its predecessor remains independently editable. */
+export function repeatSet(sets: RecordedSets): RecordedSets {
+  const prior = sets.details?.at(-1);
+  if (!prior || sets.reps.length >= 100)
+    throw new Error('Review the last set before repeating it.');
+  return {
+    ...sets,
+    reps: [...sets.reps, sets.reps.at(-1) ?? null],
+    details: [...sets.details!, { ...prior, id: requestId() }],
+  };
+}

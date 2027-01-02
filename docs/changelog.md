@@ -4,7 +4,15 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-Workout and Activity details now put recorded values beside plans and feedback on laptops, use a side panel on wide screens and keep actions reachable on phones. Use **More actions** in the header for secondary tasks such as editing a workout or unlinking a recording. Review possible matches before linking and see what unlinking clears. The strength list lets you jump to an exercise, compare history, repeat or correct a set and review the draft before saving. Structured rides show the total and individual power targets separately.
+## v0.25.0 (2027-01-02)
+
+[Workout and Activity details](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/training-workspace.md#calendar-and-workout-design-refinements) show recorded values beside your plan and feedback on laptops. On wide screens, details open beside the calendar. On phones, logging controls stay within reach as you scroll. Open **More actions** in the header to edit a workout or unlink a recording.
+
+- **Review a match before linking.** Compare [possible workouts for a recording](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/activity-summary.md#activity-details) and check which manual entries the recording will replace. Before unlinking, you can see which log details and feedback will be cleared. The recording stays in your activity history.
+- **Log strength sets from the [exercise list](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/strength-history.md#intended-behavior).** Jump to an exercise, compare previous results, repeat the last set or correct an entry. Choose **Review log** to check the draft before saving the session.
+- **Check power targets for a structured ride.** The [workout details](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/training-workspace.md#cycling-power-prescriptions) separate the planned total from each step’s power target.
+
+Upgrading from v0.24.0 requires no new SQL migrations or configuration changes. After the usual upgrade, reload open tabs.
 
 ## v0.24.0 (2026-12-31)
 

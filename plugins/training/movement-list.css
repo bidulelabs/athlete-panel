@@ -1,0 +1,779 @@
+.ui-modal.feedback-dialog.strength-work {
+  width: min(890px, calc(100vw - 42px));
+  max-height: min(880px, calc(100dvh - 42px));
+  border-radius: 16px;
+}
+/* Keep the protected editor mounted across breakpoints. The draft replaces
+   the underlying sheet visually so the two headers never compete. */
+body:has(.strength-work) .inspector-frame[data-overlay='true'],
+body:has(.strength-work) [data-slot='sheet-overlay']:has(+ .inspector-frame) {
+  opacity: 0;
+}
+@media (min-width: 1536px) {
+  [data-slot='dialog-overlay']:has(+ .strength-work) {
+    background: rgb(0 0 0 / 16%);
+  }
+  .ui-modal.dialog.strength-work {
+    --tw-translate-x: 0;
+    --tw-translate-y: 0;
+    animation: none;
+    inset: 0 0 0 auto;
+    translate: none;
+    transform: none;
+    width: clamp(440px, 28.5vw, 520px);
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-left: 1px solid var(--line);
+  }
+  .strength-work > .dialog-body {
+    flex: 1;
+    padding-inline: 24px;
+  }
+  .strength-work .strength-workspace:not([hidden]),
+  .strength-work .completion-fields:not([hidden]) {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .strength-work .strength-workspace > .movement-bar,
+  .ui-modal.dialog.strength-work .completion-fields:not([hidden]) .dialog-actions {
+    margin-top: auto;
+  }
+}
+.strength-work .dialog-body {
+  min-width: 0;
+}
+.strength-workspace {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.strength-workspace[hidden],
+.movement-detail[hidden] {
+  display: none;
+}
+.movement-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.movement-intro select {
+  width: min(60%, 300px);
+  max-width: 100%;
+  min-height: 44px;
+}
+.movement-count {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  margin-bottom: 10px;
+}
+.movement-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.movement-list > li {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+.movement-button {
+  color: var(--text);
+  background: transparent;
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr) auto 15px;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 11px 5px;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
+  border: none;
+  line-height: 1.43;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 14px;
+}
+.movement-button small,
+.movement-button > span:first-child,
+.movement-button svg {
+  font-size: 12px;
+  color: var(--muted);
+}
+.movement-button strong,
+.movement-button small {
+  display: block;
+}
+.movement-button small.movement-result {
+  margin-top: 3px;
+  color: var(--success);
+  font-weight: 550;
+}
+.movement-button[aria-expanded='true'] {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: 7px;
+}
+.movement-button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.movement-button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+  border-radius: 7px;
+}
+.movement-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-block: 12px;
+}
+.movement-detail .exercise-editor {
+  padding: 8px 0;
+  border: none;
+  margin: 0;
+}
+.movement-detail .exercise-editor legend,
+.movement-detail .strength-heading > strong {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.movement-detail .strength-heading span {
+  font-size: 13px;
+  flex: 1;
+}
+.movement-detail .strength-heading {
+  border-bottom: 1px solid var(--line);
+  line-height: 1.5;
+}
+.movement-detail button[data-slot='button'] {
+  min-width: 44px;
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+}
+.movement-detail .exercise-editor > button {
+  width: 100%;
+  margin-top: 4px;
+}
+.movement-detail .strength-history {
+  margin-block: 8px;
+}
+.movement-detail .session-disclosure p,
+.set-editor .session-disclosure p {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  font-size: 14px;
+}
+.movement-detail .quick-totals {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  gap: 8px;
+}
+.quick-totals p,
+.quick-totals .checkbox-row {
+  grid-column: 1/-1;
+}
+.movement-detail .field {
+  min-width: 0;
+  margin-bottom: 4px;
+}
+.movement-detail .field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.log-review {
+  padding: 16px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.log-review > h3 {
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  margin: 0 0 12px;
+  scroll-margin-top: 12px;
+}
+.log-review details button {
+  display: grid;
+  justify-items: start;
+  text-align: start;
+  width: 100%;
+  padding: 8px;
+  height: auto;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.log-review details small {
+  color: var(--muted);
+}
+.movement-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-block: 10px max(12px, env(safe-area-inset-bottom));
+}
+.movement-bar button[data-slot='button'] {
+  min-height: 44px;
+  padding-inline: 16px;
+}
+.movement-bar .locate-movement[data-slot='button'] {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  padding-inline: 4px;
+}
+.locate-movement span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.locate-movement small {
+  color: var(--muted);
+}
+.ui-modal.dialog.strength-work .dialog-actions {
+  position: static;
+}
+.ui-modal.dialog.feedback-dialog,
+.ui-modal.dialog.set-dialog {
+  scroll-padding-bottom: 132px;
+}
+.ui-modal.set-dialog .set-editor > .dialog-actions {
+  flex-wrap: wrap;
+  padding-top: 10px;
+}
+.set-editor .set-total {
+  font-size: 14px;
+  flex: 1 0 100%;
+  grid-column: 1/-1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.set-editor .set-pair .field {
+  min-width: 0;
+}
+.set-editor input,
+.set-editor select {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (min-width: 761px) and (max-width: 1535px) {
+  :is(.inspector-frame[data-overlay='true'], .strength-work) .movement-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 24px;
+    align-items: start;
+  }
+  :is(.inspector-frame[data-overlay='true'], .strength-work) .movement-list > li {
+    display: contents;
+  }
+  :is(.inspector-frame[data-overlay='true'], .strength-work) .movement-button {
+    grid-column: 1;
+    align-self: start;
+    scroll-margin-top: 50px;
+    border-top: 1px solid var(--line);
+  }
+  :is(.inspector-frame[data-overlay='true'], .strength-work) .movement-detail {
+    grid-row: 1 / span var(--movements);
+    grid-column: 2;
+    position: sticky;
+    top: 72px;
+    padding: 0 0 0 22px;
+    border-left: 1px solid var(--line);
+  }
+  .ui-modal.strength-work .movement-list .movement-detail {
+    top: 132px;
+  }
+}
+@media (max-width: 760px) {
+  .ui-modal.dialog.strength-work {
+    width: 100%;
+    max-height: calc(100dvh - 12px);
+  }
+  .strength-work .dialog-body,
+  .set-dialog .dialog-body {
+    padding-inline: clamp(12px, 4.6vw, 19px);
+  }
+  .movement-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .movement-bar button[data-slot='button'] {
+    padding-inline: 6px;
+  }
+  .movement-bar .locate-movement {
+    grid-column: 1/-1;
+  }
+  .ui-modal.dialog.strength-work .dialog-head,
+  .ui-modal.dialog.set-dialog .dialog-head {
+    padding: 14px 16px;
+  }
+  .ui-modal.dialog.strength-work .dialog-head p,
+  .ui-modal.dialog.set-dialog .dialog-head p {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+@media (max-height: 520px) {
+  .movement-bar {
+    position: static;
+  }
+  .ui-modal.dialog.set-dialog .dialog-head {
+    position: static;
+  }
+}
+
+.movement-intro h3 {
+  flex-shrink: 0;
+}
+.movement-intro > div {
+  max-width: 52%;
+  min-width: 0;
+}
+.movement-intro select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.movement-list .movement-button {
+  scroll-margin-block: 14px 116px;
+}
+.movement-list .movement-button[aria-current='true'] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.inspector .file-strip:has(.file-tile:only-child),
+.strength-workspace > .file-strip {
+  margin-block: 4px;
+}
+:is(.inspector, .strength-workspace) .file-strip > .file-tile {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+:is(.inspector, .strength-workspace) .file-strip > .file-tile .file-thumb {
+  width: 54px;
+  white-space: nowrap;
+  flex-direction: column;
+  height: 44px;
+  flex-shrink: 0;
+  gap: 0;
+  font-size: 11px;
+}
+:is(.inspector, .strength-workspace) .file-strip > .file-tile > span:nth-child(2) {
+  white-space: normal;
+}
+.strength-work .dialog-body {
+  scroll-padding-block: 16px 128px;
+}
+.strength-work .movement-bar .locate-movement {
+  min-height: 44px;
+}
+.movement-detail .session-disclosure > summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  font-size: 14px;
+}
+@media (max-width: 760px), (min-width: 1536px) {
+  .strength-work .movement-detail .exercise-editor > legend,
+  .strength-work .movement-detail .exercise-editor > legend + p.form-footnote {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .strength-work .movement-detail {
+    padding-top: 0;
+  }
+  .movement-button {
+    padding: 10px 3px;
+  }
+  .movement-detail .exercise-editor {
+    padding: 0;
+  }
+}
+.ui-modal.dialog.strength-work .log-review details button[data-slot='button'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  justify-content: stretch;
+  gap: 4px;
+  padding-block: 12px;
+}
+
+.log-head {
+  padding: 0 24px;
+  min-width: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  max-height: 30dvh;
+  overflow: auto;
+}
+.log-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 0;
+}
+.log-title h2 {
+  flex: 1;
+  font-size: 19px;
+}
+.completion-fields[hidden] {
+  display: none;
+}
+.completion-fields:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.strength-work .completion-fields .log-review {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ui-modal.dialog.strength-work .completion-fields .dialog-actions {
+  position: sticky;
+  bottom: 0;
+}
+.strength-work .dialog-body {
+  padding-block: 0;
+  display: block;
+}
+.strength-work .completion-fields {
+  padding-top: 16px;
+}
+.strength-work .movement-intro {
+  margin: 8px 0;
+}
+.movement-intro h3 {
+  font-size: 18px;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.movement-intro button[data-slot='button'] {
+  font-size: 13px;
+  padding: 0 4px;
+  min-height: 44px;
+  color: var(--accent-ink);
+}
+.strength-work .record-progress {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin: 0;
+}
+.movement-button > span:first-child {
+  font-weight: 490;
+}
+.movement-button strong {
+  font-weight: 620;
+  letter-spacing: -0.014em;
+}
+.movement-button small {
+  margin-top: 2px;
+  line-height: 1.42;
+}
+.movement-list .movement-button {
+  grid-template-columns: 1.15em minmax(0, 1fr) auto 15px;
+  gap: 5px;
+  padding: 11px 6px;
+  margin-inline: -6px;
+  width: calc(100% + 12px);
+  min-height: 60px;
+}
+.movement-list .movement-button[aria-current='true'] {
+  color: var(--text);
+}
+.movement-button[aria-current='true'] > :is(span:first-child, small) {
+  color: var(--accent-ink);
+}
+.movement-button > small {
+  font-weight: 560;
+}
+.movement-detail legend small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 2;
+}
+.movement-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+  padding-top: 8px;
+}
+.movement-bar .locate-movement {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 6px;
+}
+.movement-bar .locate-movement span {
+  margin-right: auto;
+}
+.movement-bar .locate-movement svg:first-child {
+  color: var(--accent-ink);
+}
+.movement-bar .locate-movement small {
+  font-size: 13px;
+}
+.ui-modal.dialog.strength-work .movement-bar button {
+  height: 46px;
+}
+.set-editor .set-counter {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+}
+.set-editor .set-counter button[data-slot='button'] {
+  height: 46px;
+  grid-column: auto;
+}
+.set-editor .set-counter input {
+  font-size: 19px;
+  text-align: center;
+  padding: 8px;
+  font-weight: 600;
+  height: 54px;
+}
+.set-editor .set-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.set-editor .set-load {
+  grid-column: 1/-1;
+}
+.set-editor .strength-heading button[data-slot='button'] {
+  font-size: 13px;
+  color: var(--accent-ink);
+  padding: 0;
+  min-height: 44px;
+}
+.set-editor .strength-heading label {
+  margin: 0;
+}
+.set-editor .strength-heading {
+  align-items: center;
+}
+.ui-modal.dialog.set-dialog .dialog-head > div {
+  flex: 1;
+}
+@media (min-width: 761px) and (max-width: 1535px) {
+  .ui-modal.strength-work .movement-list .movement-detail {
+    top: 8px;
+    max-height: calc(100dvh - 370px);
+    overflow: auto;
+  }
+  .strength-work .movement-bar {
+    grid-template-columns: 1fr 128px 128px;
+  }
+  .strength-work .review-sets {
+    grid-column: 2;
+  }
+  .strength-work .dialog-body {
+    padding-inline: 24px;
+  }
+  .strength-workspace .record-progress {
+    float: right;
+    width: calc(50% - 34px);
+    margin-top: 12px;
+  }
+  .strength-work .movement-intro {
+    width: calc(50% - 26px);
+    min-height: 68px;
+  }
+  .strength-workspace .movement-list {
+    clear: both;
+  }
+}
+@media (max-width: 760px), (min-width: 1536px) {
+  .movement-button svg {
+    transform: rotate(90deg);
+  }
+  .movement-button[aria-expanded='true'] svg {
+    transform: rotate(-90deg);
+  }
+  .movement-list > li:first-child {
+    border-top: none;
+  }
+}
+@media (max-width: 760px) {
+  .log-head {
+    padding-inline: clamp(12px, 4.6vw, 19px);
+    border: 0;
+  }
+  .strength-work .dialog-body {
+    padding-block: 0;
+  }
+  .ui-modal.dialog.strength-work .dialog-body:has(.strength-workspace:not([hidden])) {
+    padding-bottom: 0;
+  }
+  .movement-intro {
+    flex-wrap: wrap;
+  }
+}
+
+.ui-modal.dialog.strength-work,
+.ui-modal.dialog.set-dialog {
+  overflow: hidden;
+}
+.ui-modal.dialog.strength-work .log-head {
+  flex: none;
+}
+.ui-modal.dialog.strength-work > .dialog-body,
+.ui-modal.dialog.set-dialog > .dialog-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ui-modal.dialog.strength-work .completion-fields .dialog-actions {
+  background: var(--surface);
+  padding: 12px 0;
+  margin-top: 0;
+}
+
+.inspector .movement-detail .recorded-set[data-slot='button'] {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding-inline: 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.movement-detail .exercise-index {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 12px 0 6px;
+}
+.inspector .movement-detail .session-layout {
+  margin: 0 0 12px;
+}
+.inspector .movement-intro {
+  margin: 14px 0;
+}
+.inspector .prescription:has(.movement-list) .session-layout + .movement-intro {
+  margin: 18px 0 10px;
+}
+.inspector .movement-detail .strength-heading > strong {
+  font-size: 20px;
+  letter-spacing: -0.04em;
+}
+.movement-detail .exercise-editor .form-footnote {
+  font-size: 13px;
+}
+.ui-modal.strength-work .completion-fields .field {
+  font-size: 14px;
+  margin-bottom: 0;
+}
+.ui-modal.strength-work .completion-fields .field input,
+.strength-work .completion-fields select {
+  height: 46px;
+  font-size: 16px;
+}
+.strength-work .completion-fields .record-progress strong {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.strength-work .log-review summary {
+  color: var(--accent-ink);
+}
+.strength-work .completion-fields .dialog-actions button {
+  min-height: 46px;
+  font-size: 14px;
+}
+.strength-work .completion-fields .completion-actuals {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.strength-work .completion-fields .completion-actuals[hidden] {
+  display: none;
+}
+.strength-work .completion-fields .session-feedback {
+  margin: 0;
+}
+.strength-work .completion-fields .form-grid:has(> .field:only-child) {
+  display: block;
+}
+.strength-work .completion-fields .form-grid {
+  margin: 0;
+}
+.strength-work .movement-bar button[data-slot='button'] {
+  font-size: 14px;
+  border-radius: 10px;
+}
+@media (min-width: 761px) {
+  .inspector-frame[data-overlay='true'] .inspector:has(.movement-list) .movement-detail {
+    top: 72px;
+    margin-top: -40px;
+    max-height: calc(100dvh - 270px);
+    overflow: auto;
+    padding-right: 3px;
+  }
+  .inspector-frame[data-overlay='true'] .inspector:has(.movement-list) .movement-intro {
+    width: calc(50% - 20px);
+  }
+  .inspector-frame[data-overlay='true'] .inspector:has(.movement-list) h2 {
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+}
+@media (max-width: 760px) {
+  .strength-work .completion-fields .dialog-actions button {
+    flex: 1;
+    min-width: 0;
+    white-space: normal;
+    padding-inline: 3px;
+  }
+}
+
+.movement-bar [role='status'] {
+  grid-column: 1/-1;
+  color: var(--success);
+  font-size: 14px;
+  font-weight: 550;
+}
+.inspector .movement-detail .recorded-set[data-slot='button'] {
+  font-size: 13px;
+  gap: 6px;
+  justify-content: flex-start;
+  line-height: 1.45;
+}
+.recorded-set svg {
+  margin-left: auto;
+}
+.strength-work .movement-detail .exercise-editor {
+  display: flex;
+  flex-direction: column;
+}
+.strength-work .movement-detail .exercise-editor > [aria-label='Performed sets'] {
+  order: -1;
+}
+@media (min-width: 761px) {
+  .inspector-frame[data-overlay='true'] .inspector:has(.movement-list) .movement-intro {
+    margin-top: 0;
+  }
+}

@@ -14,6 +14,16 @@ The power curve itself now answers where you point at it: the watts and the dura
 
 1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.13.0 and the host API to 1.14.0. There is no new SQL migration and no permission change.
 
+## v0.25.0 (2027-01-02)
+
+[Workout and Activity details](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/training-workspace.md#calendar-and-workout-design-refinements) show recorded values beside your plan and feedback on laptops. On wide screens, details open beside the calendar. On phones, logging controls stay within reach as you scroll. Open **More actions** in the header to edit a workout or unlink a recording.
+
+- **Review a match before linking.** Compare [possible workouts for a recording](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/activity-summary.md#activity-details) and check which manual entries the recording will replace. Before unlinking, you can see which log details and feedback will be cleared. The recording stays in your activity history.
+- **Log strength sets from the [exercise list](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/strength-history.md#intended-behavior).** Jump to an exercise, compare previous results, repeat the last set or correct an entry. Choose **Review log** to check the draft before saving the session.
+- **Check power targets for a structured ride.** The [workout details](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/training-workspace.md#cycling-power-prescriptions) separate the planned total from each step’s power target.
+
+Upgrading from v0.24.0 requires no new SQL migrations or configuration changes. After the usual upgrade, reload open tabs.
+
 ## v0.24.0 (2026-12-31)
 
 New recordings can complete workouts in the same main sport, even when the subtype differs or is missing. For example, a run recorded as Running can complete a Road running workout. If several recordings or workouts qualify that day, you choose the pair. For earlier imports, open the recording and select **Link a workout**. Changing a subtype within the same sport keeps the link.

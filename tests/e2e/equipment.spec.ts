@@ -1,3 +1,4 @@
+import { expandExercise } from './record-details';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import type { Workout } from '@athlete-panel/contracts';
@@ -206,12 +207,18 @@ for (const theme of ['light', 'dark'])
       const panel = page.getByRole('complementary', { name: 'Workout details' });
       await expect(panel.getByText('Training location · Test loft')).toBeVisible();
       await panel.getByRole('button', { name: 'Log workout', exact: true }).click();
-      await expect(form.getByText(new RegExp('2 × 12 ' + unit))).toBeVisible();
+      await expect(
+        form.getByRole('button', { name: /Bench press/ }).getByText(new RegExp('2 × 12 ' + unit)),
+      ).toBeVisible();
+      await expandExercise(form, /Bench press/);
       await expect(form.getByLabel('Weight used · ' + unit)).toHaveValue('');
       await form.getByLabel('Weight used · ' + unit).fill('20');
       await form.getByLabel('Equipment used').fill('Two 10 ' + unit + ' dumbbells');
       await form.getByLabel('Reps per set').fill('8,8,7');
+      await form.getByRole('button', { name: 'Review log' }).click();
       await submit('Save completion');
+      await expect(form.getByRole('button', { name: 'Save completion' })).toBeHidden();
+      await expandExercise(panel, /Bench press/);
       await expect(
         panel.getByText(new RegExp('Two 10 ' + unit + ' dumbbells')).first(),
       ).toBeVisible();

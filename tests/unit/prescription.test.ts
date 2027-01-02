@@ -1,8 +1,67 @@
 import { describe, expect, it } from 'vitest';
 import { prescriptionDistance, prescriptionPreview } from '../../plugins/training/prescription';
 import { workoutStepSchema } from '@athlete-panel/contracts';
+import { timedPowerPlan } from '../../plugins/training/power-steps';
+import { workoutDifference } from '../../plugins/training/comparison-change';
+
+describe('planned and recorded volume', () => {
+  it('distinguishes missing volume from zero and compares signed duration to the second', () => {
+    const plan = { durationSeconds: 60, distanceMeters: 0 };
+    for (const durationSeconds of [59.6, 60, 60.4]) {
+      expect(workoutDifference(plan, { durationSeconds, distanceMeters: 0 })).toEqual({
+        seconds: 0,
+        meters: 0,
+      });
+    }
+    expect(workoutDifference(plan, { durationSeconds: 59.5, distanceMeters: null })).toEqual({
+      seconds: -1,
+      meters: null,
+    });
+    expect(workoutDifference(plan, { durationSeconds: 60.5, distanceMeters: 50 })).toEqual({
+      seconds: 1,
+      meters: 50,
+    });
+    expect(workoutDifference({ durationSeconds: null, distanceMeters: 100 }, plan)).toEqual({
+      seconds: null,
+      meters: -100,
+    });
+  });
+});
 
 describe('workout prescription', () => {
+  it('keeps elapsed time and precise power targets separate from FTP availability', () => {
+    const steps = [
+      {
+        kind: 'warmup',
+        durationSeconds: 60,
+        target: { kind: 'powerRampPercentFtp', startPercent: 44.921875, endPercent: 60.546875 },
+      },
+      { kind: 'work', durationSeconds: 75, target: { kind: 'powerPercentFtp', percent: 62.625 } },
+      { kind: 'work', durationSeconds: 45, target: { kind: 'powerWatts', min: 160, max: 175 } },
+    ].map((step) => workoutStepSchema.parse(step));
+    const plan = timedPowerPlan(steps, 256);
+    expect(plan?.rows).toMatchObject([
+      { start: 0, end: 60, watts: [115, 155], percentages: [44.921875, 60.546875] },
+      { start: 60, end: 135, watts: [160.32], percentages: [62.625] },
+      { start: 135, end: 180, watts: [160, 175], percentages: null },
+    ]);
+    expect(plan?.phases).toEqual([
+      { kind: 'warmup', duration: 60 },
+      { kind: 'work', duration: 120 },
+    ]);
+    expect(timedPowerPlan(steps, null)?.rows.map((row) => row.watts)).toEqual([
+      null,
+      null,
+      [160, 175],
+    ]);
+    expect(
+      timedPowerPlan(
+        [...steps, workoutStepSchema.parse({ kind: 'cooldown', distanceMeters: 500 })],
+        256,
+      ),
+    ).toBeNull();
+  });
+
   it.each([
     [22.86, '22.86 m', '25 yd'],
     [25, '25 m', '27.34 yd'],

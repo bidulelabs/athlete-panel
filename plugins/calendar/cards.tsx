@@ -46,7 +46,6 @@ import {
   mutate,
   WorkoutStatusBadge,
   WorkoutSource,
-  LinkWorkoutDialog,
 } from '../training/public/client';
 import type { SleepNight } from './projection';
 import './cards.css';
@@ -159,10 +158,12 @@ export function ReviewCard({
         {recorded && (
           <span className="calendar-session-recorded">
             <span className="calendar-session-measure-label">Recorded</span>{' '}
-            {time(completion.durationSeconds)} ·{' '}
-            {completion.distanceMeters === null
-              ? 'Distance unavailable'
-              : distance(completion.distanceMeters, units)}
+            {time(completion.durationSeconds)}
+            {!(workout.sportKey === 'fitness_equipment' && workout.exercises.length) &&
+              ' · ' +
+                (completion.distanceMeters === null
+                  ? 'Distance unavailable'
+                  : distance(completion.distanceMeters, units))}
           </span>
         )}
         {workout.status !== 'rest' && (
@@ -614,17 +615,13 @@ export function ActivityDetails({
   onClose: () => void;
   onOpenWorkout: (id: string) => void;
 }) {
-  const [linking, setLinking] = useState(false);
   return (
-    <>
-      <ImportedActivityDetails
-        activity={activity}
-        linkedWorkout={linkedWorkout}
-        onClose={onClose}
-        onOpenWorkout={onOpenWorkout}
-        onLinkWorkout={() => setLinking(true)}
-      />
-      {linking && <LinkWorkoutDialog activity={activity} onClose={() => setLinking(false)} />}
-    </>
+    <ImportedActivityDetails
+      activity={activity}
+      linkedWorkout={linkedWorkout}
+      onClose={onClose}
+      onOpenWorkout={onOpenWorkout}
+      allowLinking
+    />
   );
 }

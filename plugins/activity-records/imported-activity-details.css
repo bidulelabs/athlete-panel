@@ -37,3 +37,303 @@
     padding: 20px 20px max(20px, env(safe-area-inset-bottom));
   }
 }
+
+.activity-view {
+  position: fixed;
+  inset: calc(var(--workspace-sticky-top, 0px) + 18px) 18px 18px auto;
+  width: clamp(360px, 25vw, 430px);
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 8%);
+}
+.activities-page:has(> .activity-view) {
+  margin-inline-end: clamp(360px, 25vw, 430px);
+}
+.imported-activity-dialog .activity-linked-workout {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  color: var(--accent-ink);
+  gap: 8px;
+}
+.imported-activity-dialog button {
+  min-height: 44px;
+}
+.same-day-workouts button[data-slot='button'] {
+  width: 100%;
+  height: auto;
+  text-align: left;
+  white-space: normal;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 11px 2px;
+  line-height: 1.4;
+  border-radius: 0;
+}
+.same-day-workouts small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.same-day-workouts strong {
+  overflow-wrap: anywhere;
+}
+.same-day-workouts button > span:last-child {
+  flex: none;
+  color: var(--accent-ink);
+  font-size: 13px;
+}
+.same-day-workouts {
+  margin-bottom: 10px;
+}
+
+.imported-activity-dialog > .record-head {
+  margin-inline: 24px;
+}
+.imported-activity-dialog > .dialog-body {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 24px 20px;
+  overflow-wrap: anywhere;
+}
+.imported-activity-dialog > .dialog-body > h2 {
+  font-size: 24px;
+  font-weight: 680;
+  letter-spacing: -0.04em;
+  margin: 2px 0 16px;
+  line-height: 1.24;
+}
+.imported-activity-dialog > .dialog-actions {
+  padding: 10px 24px 12px;
+  margin: 0;
+}
+.imported-activity-dialog .dialog-body h3,
+.imported-activity-dialog .imported-activity-link h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+}
+.recording-layout {
+  display: flex;
+  flex-direction: column;
+}
+.recording-layout > * {
+  min-width: 0;
+}
+.recording-pace {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.recording-pace strong {
+  font-size: 35px;
+  font-weight: 670;
+  letter-spacing: -0.045em;
+}
+.recording-layout .imported-activity-link {
+  padding-top: 14px;
+  border: 0;
+}
+.recording-layout[data-match-first='true'] .imported-activity-link {
+  order: 1;
+}
+.recording-layout[data-match-first='true'] .recording-rows,
+.recording-tools {
+  order: 2;
+}
+.recording-layout .same-day-workouts {
+  margin: 2px 0 0;
+}
+.recording-layout .same-day-workouts button {
+  font-size: 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding-inline: 0;
+}
+.recording-layout .same-day-workouts small {
+  font-size: 13px;
+  margin-top: 3px;
+}
+.recording-layout .same-day-workouts small + small {
+  color: var(--text);
+}
+.recording-layout .same-day-workouts strong {
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.imported-activity-link .same-day-workouts button > span:last-child {
+  font-size: 13px;
+  font-weight: 550;
+}
+.recording-layout .imported-activity-link p {
+  font-size: 14px;
+  margin: 8px 0 10px;
+}
+.recording-tools button[data-slot='button'],
+.imported-activity-link > button[data-slot='button'] {
+  min-height: 44px;
+}
+.inferred-date,
+.imported-activity-link p.inferred-date {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+div.inferred-date {
+  display: flex;
+  gap: 9px;
+}
+.inferred-date strong,
+.inferred-date > svg {
+  color: var(--accent-ink);
+  flex: none;
+}
+.inferred-date > svg {
+  margin-top: 2px;
+}
+.ui-modal.workout-link-dialog.record-page > .dialog-body {
+  padding-bottom: 0;
+}
+.workout-link-dialog.record-page > .dialog-body > .dialog-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  padding-bottom: max(11px, env(safe-area-inset-bottom));
+}
+.workout-link-dialog.record-page > .dialog-body > .dialog-actions button {
+  min-height: 46px;
+}
+.record-page .activity-detail-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 16px;
+}
+.record-page .activity-detail-metrics dd {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 761px) {
+  .ui-modal.dialog.imported-activity-dialog:has(.recording-layout) {
+    width: min(890px, calc(100vw - 48px));
+    border-radius: 18px;
+  }
+  .ui-modal .recording-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+    border-top: 1px solid var(--line);
+  }
+  .ui-modal .recording-layout > .recording-primary {
+    padding-top: 20px;
+  }
+  .ui-modal .recording-layout > .imported-activity-link {
+    grid-column: 2;
+    grid-row: 1/5;
+    border-left: 1px solid var(--line);
+    padding: 20px 0 0 24px;
+  }
+  .ui-modal .recording-layout > .recording-rows {
+    grid-row: 2;
+  }
+  .ui-modal .recording-layout > .recording-tools {
+    grid-row: 3;
+  }
+}
+@media (max-width: 760px), (min-width: 1536px) {
+  .imported-activity-dialog > .record-head {
+    margin-inline: 18px;
+  }
+  .imported-activity-dialog > .dialog-body {
+    padding-inline: 18px;
+  }
+  .imported-activity-dialog > .dialog-body > h2 {
+    font-size: 21px;
+  }
+  .imported-activity-dialog > .dialog-actions button,
+  .workout-link-dialog.record-page .dialog-actions button {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 5px;
+  }
+}
+
+.recording-pace small {
+  display: none;
+}
+.activity-unlink button[data-slot='button'] {
+  display: flex;
+  min-height: 48px;
+  justify-content: start;
+  padding: 0;
+  width: 100%;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.activity-unlink button svg {
+  color: var(--accent-ink);
+}
+.imported-activity-dialog > .dialog-actions a[data-slot='button'] {
+  min-height: 46px;
+}
+.recording-layout .recording-rows .detail-row {
+  min-height: 50px;
+}
+@media (min-width: 761px) {
+  .ui-modal.dialog.imported-activity-dialog:has(.recording-layout) {
+    width: min(790px, calc(100vw - 48px));
+  }
+  .ui-modal .recording-pace {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 14px;
+  }
+  .ui-modal .recording-pace small {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .ui-modal .recording-pace strong {
+    font-size: 54px;
+  }
+  .ui-modal .recording-pace span {
+    font-size: 18px;
+    margin-bottom: 10px;
+  }
+  .ui-modal .recording-layout > .recording-primary {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .ui-modal .recording-layout > .recording-rows,
+  .ui-modal .recording-layout > .recording-tools {
+    grid-column: 1;
+  }
+  .ui-modal .recording-layout {
+    grid-template-rows: auto auto auto 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .imported-activity-dialog > .dialog-actions a[data-slot='button'] {
+    flex: 1;
+  }
+}

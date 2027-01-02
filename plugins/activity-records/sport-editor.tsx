@@ -27,7 +27,7 @@ import { SportFields } from '../training/public/client';
 import { recordedExerciseResultsText } from '../training/public/shared';
 import { correctActivitySport, type SportCorrectionSelection } from './sport-correction';
 
-type SportEditorProps = { activity: Activity; linkedWorkout?: Workout };
+type SportEditorProps = { activity: Activity; linkedWorkout?: Workout; onSaved?: () => void };
 type SportControlProps = SportEditorProps & { disabled?: boolean };
 
 function recordedLabel(activity: Activity) {
@@ -38,7 +38,12 @@ function recordedLabel(activity: Activity) {
   return raw ? sportTypeLabel(raw) : sportSelectionLabel(imported);
 }
 
-export function ActivitySportControl({ activity, linkedWorkout, disabled }: SportControlProps) {
+export function ActivitySportControl({
+  activity,
+  linkedWorkout,
+  disabled,
+  onSaved,
+}: SportControlProps) {
   const [editing, setEditing] = useState(false);
   return (
     <div className="activity-sport-control">
@@ -48,12 +53,13 @@ export function ActivitySportControl({ activity, linkedWorkout, disabled }: Spor
         </span>
       )}
       <Button type="button" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
-        <Pencil size={14} /> Edit sport
+        <Pencil size={14} /> Correct sport
       </Button>
       {editing && (
         <SportEditor
           activity={activity}
           linkedWorkout={linkedWorkout}
+          onSaved={onSaved}
           onClose={() => setEditing(false)}
         />
       )}
@@ -65,6 +71,7 @@ function SportEditor({
   activity,
   linkedWorkout,
   onClose,
+  onSaved,
 }: SportEditorProps & { onClose: () => void }) {
   const { disconnected, request } = useWorkspace();
   const confirm = useConfirm();
@@ -107,15 +114,15 @@ function SportEditor({
         idempotencyKey: attempt.current.key,
       });
       onClose();
+      onSaved?.();
     });
   }
   return (
     <Modal
       open
       className="activity-sport-editor"
-      onClose={() => {
-        if (!action.busy) onClose();
-      }}
+      blockDismiss={action.busy}
+      onClose={onClose}
       title="Edit sport"
       description={`Recorded as ${recordedLabel(reviewed)} by ${activityProviderLabel(reviewed.provider)}. This change applies to this activity in Athlete Panel.`}
     >

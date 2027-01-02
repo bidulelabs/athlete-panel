@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Check, Minus, Plus } from 'lucide-react';
 import {
   recordedSetsSchema,
   totalEquipmentWeight,
@@ -18,12 +18,13 @@ import {
   NativeSelect,
   Modal,
   useWorkspace,
+  useConfirm,
   requestId,
-  dateLabel,
 } from '@athlete-panel/ui';
 import { strengthTarget } from './strength-comparison';
 import { ExerciseHistory } from './exercise-history';
-import { weightText, prescriptionEquipment } from './equipment';
+import { dose } from './movement-list';
+import { weightText } from './equipment';
 import { kilogramsPerPound } from './strength-loads';
 import { unitFieldText, storedFromUnitField } from './unit-field';
 import { PrescriptionFields } from './equipment-fields';
@@ -53,7 +54,7 @@ export function SetEditor({
   draft,
   imperial,
   workoutId,
-  title,
+
   date,
   save,
   close,
@@ -61,19 +62,20 @@ export function SetEditor({
   draft: SetDraft;
   imperial: boolean;
   workoutId: string;
-  title: string;
+
   date: string | null;
   save: (sets: RecordedSets) => void;
   close: () => void;
 }) {
   const { exercise, index, sets } = draft;
   const { data } = useWorkspace();
+  const discard = useConfirm();
   const target = strengthTarget(exercise);
   const existing = sets?.details?.[index];
   const priorLoad = draft.load;
-  const [description, setDescription] = useState(
-    existing?.description ?? priorLoad?.equipment ?? '',
-  );
+  const previous = !existing && index > 0 ? sets?.details?.[index - 1] : undefined;
+  const setup = existing ?? previous;
+  const [description, setDescription] = useState(setup?.description ?? priorLoad?.equipment ?? '');
   const [id] = useState(requestId);
   const [measure, setMeasure] = useState(sets ? (sets.measure ?? 'reps') : target.measure);
   const hold = measure === 'hold';
@@ -82,11 +84,15 @@ export function SetEditor({
   const [count, setCount] = useState(value == null ? '' : String(value));
   const [unknown, setUnknown] = useState(!!existing && value == null);
   const [rows, setRows] = useState(
-    existing ? (existing.equipment ?? []) : priorLoad ? [] : target.equipment,
+    setup
+      ? (setup.equipment ?? [])
+      : priorLoad
+        ? []
+        : target.equipment.map((item) => ({ ...item, unitWeightKg: undefined })),
   );
   const [choice, choose] = useState(equipmentChoice(rows));
   const [kind, setKind] = useState<Kind>(
-    existing?.loadKind ??
+    setup?.loadKind ??
       (priorLoad
         ? priorLoad.weightKg === 0
           ? 'bodyweight'
@@ -108,10 +114,7 @@ export function SetEditor({
   const showTotal = kind === 'external' && total == null && (!perItem || recordedTotal != null);
   const [weight, setWeight] = useState(
     unitFieldText(
-      recordedTotal ??
-        existing?.assistanceKg ??
-        priorLoad?.weightKg ??
-        (!existing && showTotal ? exercise.weightKg : undefined),
+      recordedTotal ?? existing?.assistanceKg ?? priorLoad?.weightKg ?? undefined,
       factor,
     ),
   );
@@ -136,6 +139,20 @@ export function SetEditor({
         : [],
     );
     if (!equipmentId) setItem('');
+  }
+  function changeItem(value: string) {
+    setDirty(true);
+    setItem(value);
+    setRows([
+      {
+        ...rows[0]!,
+        unitWeightKg:
+          storedFromUnitField(value, setup?.equipment?.[0]?.unitWeightKg, factor) ?? undefined,
+      },
+    ]);
+  }
+  async function cancel() {
+    if (!dirty || (await discard('Discard your changes?', 'Discard changes'))) close();
   }
   function confirm() {
     const n = unknown ? null : Number(count);
@@ -168,9 +185,9 @@ export function SetEditor({
       open
       onClose={close}
       title={existing ? 'Edit set' : 'Log set'}
-      description={
-        title + (date ? ' · ' + dateLabel(date, { day: 'numeric', month: 'short' }) : '')
-      }
+      description={exercise.name + ' · Set ' + (index + 1)}
+      back={cancel}
+      guardClose
       hasUnsavedChanges={() => dirty}
       focusHeading
     >
@@ -183,14 +200,24 @@ export function SetEditor({
         }}
       >
         <div>
-          <strong>{exercise.name}</strong>
-          {draft.planned && <p className="form-footnote">Prescribed · {draft.planned}</p>}
-          {target.equipment.length > 0 && (
+          <strong>Plan · {dose(exercise, imperial)}</strong>
+          {exercise.instructions && (
+            <details className="session-disclosure">
+              <summary>Instructions</summary>
+              <p>{exercise.instructions}</p>
+            </details>
+          )}
+          {previous && (
             <p className="form-footnote">
-              {target.equipment.map((e) => prescriptionEquipment(e, imperial)).join(' · ')}
-              {totalEquipmentWeight(target.equipment) != null
-                ? ' · ' + weightText(totalEquipmentWeight(target.equipment)!, imperial) + ' total'
-                : ''}
+              Last set ·{' '}
+              {hold
+                ? (previous.durationSeconds ?? '?') + ' s'
+                : (sets?.reps[index - 1] ?? '?') + (side ? ' reps / side' : ' reps')}
+              {previous.equipment?.[0]?.unitWeightKg != null &&
+                ' · ' +
+                  (previous.equipment[0].quantity ?? 1) +
+                  ' × ' +
+                  weightText(previous.equipment[0].unitWeightKg, imperial)}
             </p>
           )}
           <ExerciseHistory
@@ -200,31 +227,30 @@ export function SetEditor({
             imperial={imperial}
           />
         </div>
-        <div className="strength-heading">
-          <strong>Set {index + 1}</strong>
-          {!sets && (
+        <div className="field">
+          <div className="strength-heading">
+            <label htmlFor="set-count">
+              {hold ? 'Hold · seconds' : side ? 'Reps per side' : 'Reps'}
+            </label>{' '}
             <Button
               type="button"
               variant="link"
+              aria-pressed={unknown}
               onClick={() => {
-                setMeasure(hold ? 'reps' : 'hold');
-                setCount('');
+                setUnknown(!unknown);
                 setDirty(true);
               }}
             >
-              {hold ? 'Count reps' : 'Time a hold'}
+              {unknown ? 'Enter count' : 'Count unknown'}
             </Button>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="set-count">
-            {hold ? 'Hold · seconds' : side ? 'Reps per side' : 'Reps'}
-          </label>
+          </div>
           <div className="set-counter">
             <Button
               type="button"
               variant="outline"
-              aria-label="Decrease"
+              aria-label={
+                hold ? 'Decrease hold seconds' : side ? 'Decrease reps per side' : 'Decrease reps'
+              }
               disabled={unknown || Number(count) <= 1}
               onClick={() => {
                 setCount(String(Number(count) - 1));
@@ -235,6 +261,7 @@ export function SetEditor({
             </Button>
             <Input
               id="set-count"
+              inputMode={hold ? 'decimal' : 'numeric'}
               aria-label={hold ? 'Hold · seconds' : side ? 'Reps per side' : 'Reps'}
               type="number"
               min={hold ? '0.01' : '1'}
@@ -249,7 +276,9 @@ export function SetEditor({
             <Button
               type="button"
               variant="outline"
-              aria-label="Increase"
+              aria-label={
+                hold ? 'Increase hold seconds' : side ? 'Increase reps per side' : 'Increase reps'
+              }
               disabled={unknown}
               onClick={() => {
                 setCount(String(Number(count) + 1));
@@ -258,77 +287,75 @@ export function SetEditor({
             >
               <Plus size={16} />
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              aria-pressed={unknown}
-              onClick={() => {
-                setUnknown(!unknown);
-                setDirty(true);
-              }}
-            >
-              ? Unknown
-            </Button>
           </div>
         </div>
-        <label className="checkbox-row">
-          <Checkbox
-            checked={side}
-            onCheckedChange={(v) => {
-              setSide(v === true);
-              setDirty(true);
-            }}
-          />
-          {hold ? 'Hold' : 'Reps'} counted per side{sets ? ' for all sets' : ''}
-        </label>
         <div className="set-pair">
-          <Field label="Equipment used">
+          <Field label="Actual load">
             <NativeSelect
-              value={kind === 'external' ? choice : kind}
+              value={kind === 'external' ? (choice ? 'item' : 'total') : kind}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v === 'bodyweight' || v === 'assisted' || v === 'unknown') changeKind(v);
+                if (v === 'assisted' || v === 'bodyweight' || v === 'unknown') changeKind(v);
                 else {
                   setKind('external');
-                  changeEquipment(v);
+                  changeEquipment(v === 'item' ? 'dumbbells-2' : '');
                 }
               }}
             >
-              <option value="">Total weight</option>
-              <option value="dumbbells-1">1 dumbbell</option>
-              <option value="dumbbells-2">2 dumbbells</option>
-              <option value="kettlebells-1">1 kettlebell</option>
-              <option value="kettlebells-2">2 kettlebells</option>
-              <option value="custom">Other equipment</option>
+              <option value="item">Per item</option>
+              <option value="total">Total weight</option>
               <option value="bodyweight">Bodyweight</option>
               <option value="assisted">Assisted</option>
               <option value="unknown">Unknown</option>
             </NativeSelect>
           </Field>
-          {perItem && (
-            <Field label={'Weight each · ' + unit}>
-              <Input
-                type="number"
-                step="any"
-                min="0.001"
-                placeholder="Unknown"
-                value={item}
-                onChange={(e) => {
-                  setItem(e.target.value);
-                  setRows([
-                    {
-                      ...rows[0]!,
-                      unitWeightKg:
-                        storedFromUnitField(
-                          e.target.value,
-                          existing?.equipment?.[0]?.unitWeightKg,
-                          factor,
-                        ) ?? undefined,
-                    },
-                  ]);
-                }}
-              />
+          {kind === 'external' && !!choice && (
+            <Field label="Equipment used">
+              <NativeSelect value={choice} onChange={(e) => changeEquipment(e.target.value)}>
+                <option value="dumbbells-1">1 dumbbell</option>
+                <option value="dumbbells-2">2 dumbbells</option>
+                <option value="kettlebells-1">1 kettlebell</option>
+                <option value="kettlebells-2">2 kettlebells</option>
+                <option value="custom">Other equipment</option>
+              </NativeSelect>
             </Field>
+          )}
+          {perItem && (
+            <div className="field set-load">
+              <label htmlFor="set-item">
+                {unit} per {choice.startsWith('dumbbell') ? 'dumbbell' : 'kettlebell'}
+              </label>
+              <div className="set-counter">
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Decrease weight"
+                  disabled={Number(item) <= 0.5}
+                  onClick={() => changeItem(String(Number(item) - 0.5))}
+                >
+                  <Minus />
+                </Button>
+                <Input
+                  type="number"
+                  step="any"
+                  min="0.001"
+                  id="set-item"
+                  aria-label={'Weight each · ' + unit}
+                  placeholder="Unknown"
+                  inputMode="decimal"
+                  value={item}
+                  onChange={(e) => changeItem(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Increase weight"
+                  onClick={() => changeItem(String(Number(item) + 0.5))}
+                >
+                  <Plus />
+                </Button>
+              </div>
+            </div>
           )}
           {(kind === 'assisted' || showTotal) && (
             <Field label={(kind === 'assisted' ? 'Assistance' : 'Total weight') + ' · ' + unit}>
@@ -351,12 +378,6 @@ export function SetEditor({
             change={setRows}
           />
         )}
-        {kind === 'external' && choice !== 'custom' && total != null && (
-          <strong aria-live="polite">
-            {rows[0]?.quantity ?? 1} × {weightText(rows[0]!.unitWeightKg!, imperial)} ={' '}
-            {weightText(total, imperial)} total
-          </strong>
-        )}
         {(kind === 'bodyweight' || kind === 'assisted') && (
           <details>
             <summary>Supports and equipment</summary>
@@ -368,7 +389,7 @@ export function SetEditor({
             />
           </details>
         )}
-        {(existing?.description || priorLoad?.equipment) && (
+        {(setup?.description || priorLoad?.equipment) && (
           <Field label="Recorded equipment description">
             <Input
               maxLength={255}
@@ -377,13 +398,54 @@ export function SetEditor({
             />
           </Field>
         )}
+        <details className="session-disclosure">
+          <summary>Count options · {side ? 'Per side' : 'Total'}</summary>{' '}
+          <div className="strength-heading">
+            {!sets && (
+              <Button
+                type="button"
+                variant="link"
+                onClick={() => {
+                  setMeasure(hold ? 'reps' : 'hold');
+                  setCount('');
+                  setDirty(true);
+                }}
+              >
+                {hold ? 'Count reps' : 'Time a hold'}
+              </Button>
+            )}
+          </div>
+          <label className="checkbox-row">
+            <Checkbox
+              checked={side}
+              onCheckedChange={(v) => {
+                setSide(v === true);
+                setDirty(true);
+              }}
+            />
+            {hold ? 'Hold' : 'Reps'} counted per side{sets ? ' for all sets' : ''}
+          </label>
+        </details>
+        <p className="form-footnote">Save the workout after reviewing your sets.</p>
         {error && <p role="alert">{error}</p>}
         <div className="dialog-actions">
-          <Button type="button" variant="outline" onClick={close}>
+          {kind === 'external' && choice !== 'custom' && total != null && (
+            <strong className="set-total" aria-live="polite">
+              {rows[0]?.quantity ?? 1} × {weightText(rows[0]!.unitWeightKg!, imperial)} ={' '}
+              {weightText(total, imperial)} total
+            </strong>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={async () => {
+              if (!dirty || (await discard('Discard your changes?', 'Discard changes'))) close();
+            }}
+          >
             Cancel
           </Button>
           <Button type="submit">
-            {!existing && <Plus size={16} />}
+            <Check size={16} />
             {existing ? 'Save set' : 'Add set'}
           </Button>
         </div>

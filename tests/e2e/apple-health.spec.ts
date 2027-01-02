@@ -42,6 +42,10 @@ async function disconnectApple(page: Page, origin: string) {
   expect(response.ok(), await response.text()).toBe(true);
 }
 
+async function viewMetrics(page: Page) {
+  await page.locator('.recording-rows button').first().click();
+  return page.getByRole('dialog', { name: /Heart rate & elevation|Measurements/i });
+}
 async function checkWatchReadings(
   page: Page,
   origin: string,
@@ -73,6 +77,7 @@ async function checkWatchReadings(
     await goToCalendarDate(page, appleWorkoutDate);
     const zones = page.waitForResponse(`**${zonesOperation}`);
     await page.getByRole('button', { name: 'Open activity Running', exact: true }).click();
+    await viewMetrics(page);
     expect((await (await zones).json()).status).toMatch(/^(ready|needs-zones)$/);
     await expect(dialog.getByText(/heart-rate zones/i).first()).toBeVisible();
   } finally {
@@ -303,9 +308,9 @@ for (const theme of ['dark', 'light'] as const) {
       ).toContainText('Apple Health');
       const withoutReadings = page.waitForResponse(`**${zonesOperation}`);
       await card.click();
+      const calendarDetails = await viewMetrics(page);
       expect(await (await withoutReadings).json()).toEqual({ status: 'unavailable' });
-      await expect(page.getByText(`Apple Health · ${source}`, { exact: true })).toBeVisible();
-      const calendarDetails = page.getByRole('dialog', { name: 'Running', exact: true });
+      await expect(calendarDetails).toContainText(`Apple Health · ${source}`);
       await expect(calendarDetails.getByText('Average pace', { exact: true })).toBeVisible();
       await expect(calendarDetails.getByText('171 bpm', { exact: true })).toBeVisible();
       await expect(calendarDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
@@ -313,6 +318,8 @@ for (const theme of ['dark', 'light'] as const) {
       );
       await checkWatchReadings(page, baseURL!, headers, calendarDetails);
       const downloaded = page.waitForEvent('download');
+      await calendarDetails.getByRole('button', { name: 'Back' }).click();
+      await page.getByRole('button', { name: 'More actions' }).click();
       await page.getByRole('button', { name: 'Download GPX', exact: true }).click();
       expect((await downloaded).suggestedFilename()).toBe(`apple-health-${appleWorkoutDate}.gpx`);
 
@@ -360,7 +367,12 @@ for (const theme of ['dark', 'light'] as const) {
           await page.goto('/activities');
           await chooseHistoryDate(page, appleWorkoutDate);
           await page.getByRole('button', { name: 'View Running', exact: true }).click();
-          return page.getByRole('dialog', { name: 'Running', exact: true });
+          await page.getByRole('button', { name: 'More actions' }).click();
+          await expect(
+            page.getByRole('button', { name: 'Link a workout', exact: true }),
+          ).toBeEnabled();
+          await page.getByRole('button', { name: 'Done', exact: true }).click();
+          return viewMetrics(page);
         };
         await page.route('**/api/workspace?*', async (route) => {
           const response = await route.fetch();
@@ -378,9 +390,6 @@ for (const theme of ['dark', 'light'] as const) {
         await page.unroute('**/api/workspace?*');
 
         const details = await openActivities();
-        await expect(
-          details.getByRole('button', { name: 'Link a workout', exact: true }),
-        ).toBeVisible();
         await expect(details.getByRole('button', { name: 'Saving…', exact: true })).toHaveCount(0);
         await details.getByRole('link', { name: 'Settings → Profile & zones' }).click();
         await expect(page.getByRole('tab', { name: 'Profile & zones', exact: true })).toBeVisible();
@@ -397,6 +406,7 @@ for (const theme of ['dark', 'light'] as const) {
             times: 1,
           });
         await card.click();
+        await viewMetrics(page);
         if (theme === 'dark') {
           await expect(calendarDetails.getByText('Heart-rate zones couldn’t load.')).toBeVisible();
           await calendarDetails.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -411,7 +421,7 @@ for (const theme of ['dark', 'light'] as const) {
         await page.goto('/activities');
         await chooseHistoryDate(page, appleWorkoutDate);
         await page.getByRole('button', { name: 'View Pool swimming', exact: true }).click();
-        const swim = page.getByRole('dialog', { name: 'Pool swimming', exact: true });
+        const swim = await viewMetrics(page);
         await expect(swim.getByText(`Apple Health · ${source}`)).toBeVisible();
         await expect(swim.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(0);
 
@@ -432,6 +442,7 @@ for (const theme of ['dark', 'light'] as const) {
         await page.goto('/calendar');
         await goToCalendarDate(page, appleWorkoutDate);
         await card.click();
+        await viewMetrics(page);
         await expect(calendarDetails.getByText(`Apple Health · ${source}`)).toBeVisible();
         await expect(calendarDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
           0,
@@ -573,14 +584,16 @@ test('shows an automatic Apple link, a rejected correction and prior annotations
   await page.goto('/calendar');
   await goToCalendarDate(page, date);
   await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
-  const sourceBlock = page.getByRole('region', { name: 'Apple Health linked' });
-  const view = sourceBlock.getByRole('button', { name: 'View imported activity' });
+  const view = page.getByRole('button', { name: /Apple Health Linked automatically/ });
   await view.click();
   const recording = page.getByRole('dialog', { name: activity.title, exact: true });
-  await expect(recording.getByText(/^Apple Health · /)).toBeVisible();
+  await expect(recording.getByRole('button', { name: /Apple Health .*Read-only/ })).toBeVisible();
   await recording.getByRole('button', { name: 'Back to workout' }).click();
   await expect(view).toBeFocused();
-  const unlink = sourceBlock.getByRole('button', { name: 'Unlink activity' });
+  await page.getByRole('button', { name: 'More actions' }).click();
+  const unlink = page
+    .getByRole('dialog', { name: 'More actions' })
+    .getByRole('button', { name: 'Unlink activity' });
   await unlink.click();
   const confirmation = page.getByRole('alertdialog', { name: 'Unlink Apple Health activity?' });
   await expect(confirmation).toContainText('The imported Apple Health activity will be kept.');
@@ -705,7 +718,9 @@ for (const theme of ['light', 'dark'] as const) {
       await openRuns();
       await expect(runs).toHaveCount(2);
       await runs.last().click();
-      await expect(page.getByText(`Apple Health · ${source}`, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: `Apple Health ${source} · Read-only`, exact: true }),
+      ).toBeVisible();
       if (laterBatch.length) await upload({ allenamenti: laterBatch });
       await page.goto('/plans');
       await openPlanHistory(page);
@@ -795,6 +810,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/activities');
       await chooseHistoryDate(page, date);
       await page.getByRole('button', { name: 'View Running', exact: true }).first().click();
+      await viewMetrics(page);
       const panel = page.getByRole('region', { name: 'Heart-rate source' });
       await expect(panel.getByText('Heart rate matched automatically')).toBeVisible();
       await expect(panel.getByText('Appareil Bluetooth')).toBeVisible();

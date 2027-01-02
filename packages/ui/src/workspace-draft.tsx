@@ -44,10 +44,20 @@ export function WorkspaceDraftBoundary({
   return <RegisterDraft.Provider value={registerDraft}>{children}</RegisterDraft.Provider>;
 }
 
-export function WorkspaceDraftForm({ children, onSubmit, ...props }: ComponentProps<'form'>) {
-  const { disconnected } = useWorkspace();
+/** Keep a draft alive across offline transitions even if its editor is temporarily hidden. */
+export function useWorkspaceDraft(active: boolean) {
   const registerDraft = useContext(RegisterDraft);
-  useLayoutEffect(() => registerDraft?.(), [registerDraft]);
+  useLayoutEffect(() => (active ? registerDraft?.() : undefined), [registerDraft, active]);
+}
+
+export function WorkspaceDraftForm({
+  children,
+  onSubmit,
+  activeDraft = true,
+  ...props
+}: ComponentProps<'form'> & { activeDraft?: boolean }) {
+  const { disconnected } = useWorkspace();
+  useWorkspaceDraft(activeDraft);
   return (
     <form {...props} onSubmit={disconnected ? (event) => event.preventDefault() : onSubmit}>
       {disconnected && (

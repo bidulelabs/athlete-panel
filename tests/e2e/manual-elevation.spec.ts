@@ -37,8 +37,8 @@ test('an elevation gain logged by hand counts in the week summary and the sport 
     const inspector = page
       .getByRole('complementary', { name: 'Workout details' })
       .or(page.getByRole('dialog', { name: 'Workout details' }));
-    await expect(inspector.getByText('Elevation gain', { exact: true })).toBeVisible();
-    await expect(inspector.getByText('600 m', { exact: true })).toBeVisible();
+    await expect(inspector.getByText('Ascent', { exact: true })).toBeVisible();
+    await expect(inspector.getByRole('definition').filter({ hasText: '600 m' })).toBeVisible();
     await page.getByRole('button', { name: 'Close workout details' }).click();
 
     const week = page.locator('.calendar-week').first();

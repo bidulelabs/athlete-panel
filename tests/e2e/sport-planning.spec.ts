@@ -1,3 +1,11 @@
+import {
+  openMeasurements,
+  saveLink,
+  openRecordActions,
+  editWorkout,
+  expandExercise,
+  done,
+} from './record-details';
 import { goToCalendarDate } from './calendar-picker';
 import { test, expect } from '@playwright/test';
 import { emptyWorkspace, workoutSchema, activitySchema } from '@athlete-panel/contracts';
@@ -114,32 +122,56 @@ for (const theme of ['dark', 'light'] as const) {
     await goToCalendarDate(page, '2030-01-07');
     await page.getByRole('button', { name: 'Alpine ascent' }).click();
     const inspector = page.getByRole('complementary', { name: 'Workout details' });
-    await expect(inspector).toContainText('Other · Mountaineering');
+    await expect(inspector.locator('.record-id')).toContainText('Mountaineering');
+    await expandExercise(inspector, /Step-up/);
     await expect(inspector.getByRole('region', { name: 'Strength prescription' })).toContainText(
       theme === 'light' ? '22.05 lb' : '10 kg',
     );
     await expect(inspector).toContainText('Turned around safely.');
-    await inspector.getByRole('button', { name: 'Link an activity', exact: true }).click();
+    const actions = await openRecordActions(page);
+    const trigger = actions.getByRole('button', { name: 'Link an activity', exact: true });
+    await trigger.click();
     const link = page.getByRole('dialog', { name: 'Link an activity', exact: true });
+    await link.getByRole('button', { name: 'Cancel' }).click();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
     await expect(link.getByRole('combobox')).toContainText('Mountain record');
     await expect(link.getByRole('combobox')).not.toContainText('Hiking record');
     await link.getByRole('combobox').selectOption(calendarId(503));
-    await link.getByRole('button', { name: 'Link an activity', exact: true }).click();
-    await expect(link).not.toBeVisible();
+    await saveLink(page, link, 'Link an activity');
+    await expect(actions).toBeHidden();
+    await expect(inspector.getByRole('button', { name: 'More actions' })).toBeFocused();
     await expect(inspector.getByText('Partial', { exact: true })).toBeVisible();
     await expect(inspector.getByRole('heading', { name: 'Course analysis' })).toHaveCount(0);
     await expect(inspector).toContainText('Turned around safely.');
-    await expect(inspector).toContainText('230');
+    await expect(
+      inspector
+        .getByRole('definition')
+        .filter({ hasText: theme === 'light' ? '2,625 ft' : '800 m' }),
+    ).toBeVisible();
+    await inspector.getByRole('button', { name: /Garmin Linked/ }).click();
+    const metrics = await openMeasurements(page);
+    await expect(metrics).toContainText('230 W');
+    await done(metrics);
+    await page.getByRole('button', { name: 'Back to workout' }).click();
+    await expandExercise(inspector, /Step-up/);
     await expect(inspector).toContainText('Unlogged');
-    const unlink = inspector.getByRole('button', { name: 'Unlink activity', exact: true });
+    await openRecordActions(page);
+    await expect(actions.getByRole('heading', { name: 'Course analysis' })).toHaveCount(0);
+    const unlink = actions.getByRole('button', { name: 'Unlink activity', exact: true });
     const confirmation = page.getByRole('alertdialog', { name: 'Unlink Garmin activity?' });
     await unlink.click();
     await expect(confirmation).toBeVisible();
     await expect(confirmation).not.toContainText('recorded weights');
     await confirmation.getByRole('button', { name: 'Keep linked' }).click();
-    await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
+    await done(actions);
+    await inspector.getByRole('button', { name: 'Edit log', exact: true }).click();
     const log = page.getByRole('dialog', { name: 'Log completion' });
-    await expect(log.getByRole('radio', { name: 'Skipped' })).toHaveCount(0);
+    await log.getByRole('button', { name: 'Review log' }).click();
+    await expect(
+      log.getByLabel('Completion status').getByRole('option', { name: 'Skipped' }),
+    ).toHaveCount(0);
+    await log.locator('.completion-measurements summary').click();
     for (const label of [
       /Performed date/,
       /Actual duration/,
@@ -147,6 +179,8 @@ for (const theme of ['dark', 'light'] as const) {
       /Actual elevation/,
     ])
       await expect(log.getByLabel(label)).not.toBeEditable();
+    await log.getByRole('button', { name: 'Back to sets' }).click();
+    await expandExercise(log, /Step-up/);
     const step = log.getByRole('group', { name: 'Step-up' });
     const weight = step.getByLabel(theme === 'light' ? 'Weight used · lb' : 'Weight used · kg');
     await weight.fill('16');
@@ -156,10 +190,13 @@ for (const theme of ['dark', 'light'] as const) {
     const saveCompletion = log.getByRole('button', { name: 'Save completion' });
     const context = page.context();
     await context.setOffline(true);
+    await log.getByRole('button', { name: 'Review log' }).click();
     await expect(saveCompletion).toBeDisabled();
+    await log.getByRole('button', { name: 'Back to sets' }).click();
     await expect(weight).toHaveValue('16');
     await expect(step.getByLabel('Equipment used')).toHaveValue('Two kettlebells');
     await context.setOffline(false);
+    await log.getByRole('button', { name: 'Review log' }).click();
     await saveCompletion.click();
     await expect(log).not.toBeVisible();
     await expect(inspector).toContainText('Two kettlebells');
@@ -171,7 +208,7 @@ for (const theme of ['dark', 'light'] as const) {
       element.scrollTop = 0;
     });
 
-    await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+    await editWorkout(page);
     const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
     await expect(editor.getByRole('combobox', { name: 'Sport group', exact: true })).toHaveValue(
       'other',
@@ -187,11 +224,16 @@ for (const theme of ['dark', 'light'] as const) {
 
     await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
     await expect(editor).not.toBeVisible();
-    await expect(inspector).toContainText('Updated');
+    await expect(actions).toBeHidden();
+    await inspector.getByRole('button', { name: 'Full plan' }).click();
+    const plan = page.getByRole('dialog', { name: 'Full plan' });
+    await expect(plan).toContainText('Updated');
+    await done(plan);
     expect(data.workouts[0]!.exercises![0]!.weightKg).toBeCloseTo(
       theme === 'light' ? 9.97903214 : 10,
       5,
     );
+    await openRecordActions(page);
     await unlink.click();
     await expect(confirmation).toHaveAccessibleDescription(/recorded weights.*will be cleared/);
     await expect(confirmation).toBeVisible();

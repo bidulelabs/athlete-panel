@@ -1,4 +1,6 @@
 'use client';
+import { Activity as Pulse, Watch } from 'lucide-react';
+import { RecordNumbers, DetailPage, DetailRow, recordTime } from '../training/public/client';
 import { Conditions } from './conditions-view';
 
 import { activityProviderLabel, type Activity, type ActivityTrack } from '@athlete-panel/contracts';
@@ -196,6 +198,8 @@ export function HeartRateZones({
 }
 
 export function ActivityMetrics({
+  relationship,
+  tools,
   activity,
   units = 'metric',
   timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -203,39 +207,54 @@ export function ActivityMetrics({
   activity: Activity;
   units?: Units;
   timeZone?: string;
+  relationship?: ReactNode;
+  tools?: ReactNode;
 }) {
   const source = activityProviderLabel(activity.provider);
   const apple = activity.appleHealth;
   const track = useActivityTrack(activity.id);
   const rate = averageRate(activity, units, track);
   const zones = activity.heartRateZoneSeconds;
+  const strength = activity.sportSubgroup === 'strength_training';
+  const power = activity.sport === 'cycling' && activity.averagePowerWatts != null;
+  const primaryRate = rate && activity.sport === 'running';
+  const clock = activity.durationSeconds;
+  const exact =
+    clock != null && clock % 60 !== 0 && Number.isInteger(clock) && clock >= 60
+      ? Math.floor(clock / 60) + ':' + String(clock % 60).padStart(2, '0')
+      : duration(clock);
   const cadenceRpm = track?.cadence?.averageRpm ?? null;
-  return (
+  const [detail, show] = useState<'source' | 'metrics'>();
+  const inferred = activity.dateSource === 'inferred';
+  const appleRun = inferred && activity.sport === 'running' && !!primaryRate && clock != null;
+  const title = power
+    ? 'Power & measurements'
+    : activity.averageHeartRateBpm != null || activity.maxHeartRateBpm != null
+      ? 'Heart rate & elevation'
+      : 'Measurements';
+  const local = new Date(activity.startedAt).toLocaleTimeString('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
+  const measurements = (
     <div className="activity-detail-facts">
-      {activity.trainerPartial && <p>Partial ride · Ended early in Trainer</p>}
-      <dl className="activity-detail-metrics">
-        <Metric label="Duration">
-          {activity.durationSeconds === null ? absent : duration(activity.durationSeconds)}
-          {activity.durationSeconds !== null && track?.movingSeconds != null && (
-            <small>elapsed</small>
-          )}
-        </Metric>
+      <dl className="activity-detail-metrics secondary-metrics">
         {track?.movingSeconds != null && (
           <Metric label="Moving time">{duration(track.movingSeconds)}</Metric>
         )}
-        <Metric label="Distance">
-          {activity.distanceMeters === null ? absent : distance(activity.distanceMeters, units)}
-        </Metric>
+
         {rate && <Metric label={rate.label}>{rate.value}</Metric>}
-        <Metric label="Elevation gain">
-          {activity.elevationMeters === null ? absent : elevation(activity.elevationMeters, units)}
-        </Metric>
+        {activity.elevationMeters != null && (
+          <Metric label="Elevation gain">{elevation(activity.elevationMeters, units)}</Metric>
+        )}
         {activity.elevationLossMeters != null && (
           <Metric label="Elevation loss">{elevation(activity.elevationLossMeters, units)}</Metric>
         )}
-        <Metric label="Average heart rate">
-          {activity.averageHeartRateBpm === null ? absent : heartRate(activity.averageHeartRateBpm)}
-        </Metric>
+        {activity.averageHeartRateBpm != null && (
+          <Metric label="Average heart rate">{heartRate(activity.averageHeartRateBpm)}</Metric>
+        )}
         {activity.maxHeartRateBpm != null && (
           <Metric label="Peak heart rate">{heartRate(activity.maxHeartRateBpm)}</Metric>
         )}
@@ -262,13 +281,6 @@ export function ActivityMetrics({
           </Metric>
         )}
       </dl>
-      <dl className="activity-detail-metrics activity-detail-context">
-        <Metric label="Local start time">
-          <time dateTime={activity.startedAt}>{startTime(activity.startedAt, timeZone)}</time>
-        </Metric>
-        <Metric label="Source">{apple ? `${source} · ${apple.recordingSource}` : source}</Metric>
-      </dl>
-      <Conditions kind="activity" id={activity.id} />
       {activity.provider === 'trainer' && activity.averageHeartRateBpm != null && (
         <TrainerZones activity={activity} />
       )}
@@ -278,17 +290,150 @@ export function ActivityMetrics({
       {activity.provider === 'garmin' && zones?.some((seconds) => seconds !== null) && (
         <HeartRateZones zones={zones} source={source} />
       )}
-      <details className="activity-detail-more">
-        <summary>More details</summary>
-        <dl className="activity-detail-metrics activity-detail-context">
-          <Metric label="Start time (UTC)">
-            <time dateTime={activity.startedAt}>{startTime(activity.startedAt, 'UTC')}</time>
-          </Metric>
-          <Metric label="Date source">
-            {activity.dateSource === 'provider' ? `${source} local date` : 'Inferred local date'}
-          </Metric>
-        </dl>
-      </details>
+
+      <dl className="activity-detail-metrics activity-detail-context">
+        <Metric label="Duration">{clock == null ? 'Not recorded' : exact}</Metric>
+        <Metric label="Distance">
+          {activity.distanceMeters == null
+            ? 'Not recorded'
+            : distance(activity.distanceMeters, units)}
+        </Metric>
+        {activity.averageHeartRateBpm == null && (
+          <Metric label="Average heart rate">Not recorded</Metric>
+        )}
+        {activity.elevationMeters == null && <Metric label="Elevation gain">Not recorded</Metric>}
+      </dl>
+      <p className="record-copy">
+        {source}
+        {apple && ' · ' + apple.recordingSource} · Imported measurements are read-only.
+      </p>
+    </div>
+  );
+  const provenance = (
+    <div className="activity-detail-facts">
+      <dl className="activity-detail-metrics activity-detail-context">
+        <Metric label="Source">{apple ? source + ' · ' + apple.recordingSource : source}</Metric>
+        <Metric label="Local start time">
+          <time dateTime={activity.startedAt}>{startTime(activity.startedAt, timeZone)}</time>
+        </Metric>
+        <Metric label="Start time (UTC)">
+          <time dateTime={activity.startedAt}>{startTime(activity.startedAt, 'UTC')}</time>
+        </Metric>
+        <Metric label="Date source">
+          {inferred ? 'Inferred local date' : source + ' local date'}
+        </Metric>
+      </dl>
+      <p className="record-copy">Imported measurements are read-only.</p>
+    </div>
+  );
+  if (!relationship)
+    return (
+      <>
+        {provenance}
+        {measurements}
+        <Conditions kind="activity" id={activity.id} />
+      </>
+    );
+  return (
+    <div className="recording-layout" data-match-first={appleRun}>
+      <div className="recording-primary">
+        {activity.trainerPartial && <p>Partial ride · Ended early in Trainer</p>}
+        {appleRun ? (
+          <div className="recording-pace">
+            <small>Recorded time</small>
+            <strong>{exact}</strong>
+            <span>
+              {distance(activity.distanceMeters, units)} · {rate.value}
+            </span>
+            <small>
+              {local} · {new Date(activity.startedAt).toISOString().slice(11, 16)} UTC
+            </small>
+          </div>
+        ) : (
+          <RecordNumbers
+            items={[
+              clock != null && ['Recorded', recordTime(clock)],
+              power && ['Avg power', activity.averagePowerWatts + ' W'],
+              !strength &&
+                activity.distanceMeters != null && [
+                  'Distance',
+                  distance(activity.distanceMeters, units),
+                ],
+              !power &&
+                !strength &&
+                activity.elevationMeters != null && [
+                  'Ascent',
+                  elevation(activity.elevationMeters, units),
+                ],
+              (strength ||
+                (activity.elevationMeters == null &&
+                  (!power || activity.distanceMeters == null))) &&
+                activity.averageHeartRateBpm != null && [
+                  'Avg HR',
+                  heartRate(activity.averageHeartRateBpm),
+                ],
+              clock == null &&
+                !power &&
+                (strength || activity.distanceMeters == null) &&
+                activity.averageHeartRateBpm == null && ['Recorded', 'Unavailable'],
+            ]}
+          />
+        )}
+        {!strength &&
+          activity.distanceMeters == null &&
+          activity.averageHeartRateBpm == null &&
+          !power && (
+            <p className="record-copy">Distance and heart rate unavailable. No pace calculated.</p>
+          )}
+        {!appleRun && (
+          <p className="record-copy">
+            {local} · {source}
+            {rate && activity.sport === 'running' && ' · ' + rate.value}
+          </p>
+        )}
+      </div>
+      {appleRun && relationship}
+      <div className="recording-rows">
+        <DetailRow
+          icon={Pulse}
+          label={title}
+          detail={zones?.some((v) => v != null) ? 'Includes heart-rate zones' : undefined}
+          onClick={() => show('metrics')}
+        />
+        <DetailRow
+          icon={Watch}
+          label={source}
+          detail={(apple?.recordingSource ? apple.recordingSource + ' · ' : '') + 'Read-only'}
+          onClick={() => show('source')}
+        />
+      </div>
+      {!appleRun && relationship}
+      {tools}
+      {detail && (
+        <DetailPage
+          title={detail === 'source' ? 'Source & time' : title}
+          subtitle={activity.title}
+          close={() => show(undefined)}
+        >
+          {detail === 'source' ? (
+            <>
+              {provenance}
+              {inferred && (
+                <p>
+                  The local day is inferred from the start time in {timeZone}. Check it before
+                  linking.
+                </p>
+              )}
+              <DetailRow icon={Pulse} label={title} onClick={() => show('metrics')} />
+            </>
+          ) : (
+            <>
+              {measurements}
+              <DetailRow icon={Watch} label="Source & time" onClick={() => show('source')} />
+            </>
+          )}
+        </DetailPage>
+      )}
     </div>
   );
 }

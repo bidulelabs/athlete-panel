@@ -1,3 +1,4 @@
+import { openRecordActions, done } from './record-details';
 import { openPlanActions, openPlanDetails } from './plan-picker';
 import { isPluginWrite } from '../support/plugin-write';
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -320,7 +321,10 @@ test('WD-04: rest, notes-only and undated workouts show only known details', asy
   await openPlanDetails(page, 'Winter strength & mobility');
   await page.getByRole('button', { name: 'Open Full body strength' }).click();
   await expect(sheet).toContainText('Undated plan');
-  await expect(sheet).toContainText('1 exercise');
+  await expect(
+    sheet.getByRole('region', { name: 'Strength prescription' }).locator('.movement-button'),
+  ).toHaveCount(1);
+  await expect(sheet).toContainText('Goblet squat');
   expect(writes()).toBe(0);
 });
 
@@ -403,11 +407,12 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
     await expect(prescription).toBeVisible();
     await noOverflow(page);
   }
+  const actions = await openRecordActions(page);
   for (const [label, confirmation] of [
     ['Duplicate', 'Duplicate workout'],
     ['Delete workout', 'Delete workout'],
   ]) {
-    const trigger = inspector.getByRole('button', { name: label, exact: true });
+    const trigger = actions.getByRole('button', { name: label, exact: true });
     await trigger.click();
     const popup = page.getByRole('alertdialog');
     await expect(popup.getByRole('button', { name: confirmation, exact: true })).toBeVisible();
@@ -416,7 +421,8 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
     await expect(trigger).toBeFocused();
     expect(writes()).toBe(0);
   }
-  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+  const edit = actions.getByRole('button', { name: 'Edit workout', exact: true });
+  await edit.click();
   const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
   await editor.getByLabel('Workout description').fill('Keep this unsaved draft.');
   await page.setViewportSize({ width: info.project.name === 'desktop' ? 390 : 1440, height: 900 });
@@ -427,7 +433,8 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Discard changes', exact: true })
     .click();
-  await expect(inspector.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
+  await expect(edit).toBeFocused();
+  await done(actions);
   await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
   const completion = page.getByRole('dialog', { name: 'Log completion' });
   await completion.getByRole('button', { name: 'Close dialog' }).focus();

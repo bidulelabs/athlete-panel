@@ -20,11 +20,15 @@ export type WorkoutReview = Pick<
   exercises: NonNullable<Workout['exercises']>;
 };
 
+export function workoutSportLabel(workout: Workout) {
+  return workout.sportSubgroup === 'strength_training' ? 'Strength' : sportSelectionLabel(workout);
+}
+
 export function reviewWorkout(workout: Workout, settings?: EquipmentPreferences): WorkoutReview {
   return {
     id: workout.id,
     sportKey: workout.sport,
-    sport: sportSelectionLabel(workout),
+    sport: workoutSportLabel(workout),
     status: isRest(workout) ? 'rest' : (workout.completion?.status ?? 'planned'),
     title: workout.title,
     ...(workout.trainingLocationId && settings

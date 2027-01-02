@@ -1,3 +1,4 @@
+import { editWorkout } from './record-details';
 import { openPlanActions, openPlanDetails } from './plan-picker';
 import { isPluginWrite } from '../support/plugin-write';
 import { goToCalendarDate } from './calendar-picker';
@@ -124,7 +125,11 @@ test('plan and workout Markdown is readable, safe and separate from excluded fie
 
     await workout.click();
     const inspector = page.getByRole('dialog', { name: 'Workout details', exact: true });
-    await formatted(inspector.locator('.ui-markdown').first());
+    await inspector.getByRole('button', { name: /Full plan/ }).click();
+    const prescription = page.getByRole('dialog', { name: 'Full plan', exact: true });
+    await formatted(prescription.locator('.record-instructions .ui-markdown'));
+    await footnotesAreLocal(page);
+    await prescription.getByRole('button', { name: 'Done' }).click();
     await formatted(inspector.locator('.completion-notes'));
     await expect(inspector).toContainText('**Plain completion reason**');
     await footnotesAreLocal(page);
@@ -150,6 +155,14 @@ test('plan and workout Markdown is readable, safe and separate from excluded fie
       ['Strength & stability', '**Plain exercise instruction**'],
     ]) {
       await plan.getByRole('button', { name: `Open ${title}`, exact: true }).click();
+      if (title === 'Strength & stability') {
+        const first = inspector.locator('.movement-button').first();
+        if ((await first.getAttribute('aria-expanded')) === 'false') await first.click();
+        await inspector
+          .locator('.movement-detail:visible')
+          .getByText('Instructions', { exact: true })
+          .click();
+      }
       await expect(inspector.locator('.prescription-note').first()).toHaveText(plain);
       await inspector.getByRole('button', { name: 'Close workout details', exact: true }).click();
       await expect(plan.getByRole('button', { name: `Open ${title}`, exact: true })).toBeFocused();
@@ -265,12 +278,13 @@ test('save, reload and reopen preserve Markdown source for plans, workouts and c
   await plan.getByRole('button', { name: `Open ${title} session`, exact: true }).click();
   const inspector = page.getByRole('dialog', { name: 'Workout details', exact: true });
   await formatted(inspector.locator('.ui-markdown'));
-  await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
-  const editWorkout = page.getByRole('dialog', { name: 'Edit workout', exact: true });
+  const actions = await editWorkout(page);
+  const workoutEditor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
   await expect(
-    editWorkout.getByRole('textbox', { name: 'Workout description', exact: true }),
+    workoutEditor.getByRole('textbox', { name: 'Workout description', exact: true }),
   ).toHaveValue(markdownSource);
   await page.keyboard.press('Escape');
+  await actions.getByRole('button', { name: 'Done' }).click();
   await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
   const log = page.getByRole('dialog', { name: 'Log completion', exact: true });
   await log.getByLabel('Performed date', { exact: true }).fill('2026-10-19');

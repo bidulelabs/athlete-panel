@@ -4,6 +4,7 @@ export * from './settings-link';
 export * from './workspace-draft';
 export * from './workspace-frame';
 export * from './hooks/use-calendar-opening';
+export { useInspectorDock } from './hooks/use-inspector-dock';
 export {
   calendarAddressForDate,
   earliestAnchorDate,

@@ -121,9 +121,13 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(manualRow).toContainText('Logged manually');
     await expect(manualRow.getByText('55m', { exact: true })).toBeVisible();
     await expect(manualRow.getByText('Not recorded', { exact: true })).toBeVisible();
-    await expect(
-      manualRow.getByRole('link', { name: 'View Gym strength session', exact: true }),
-    ).toHaveAttribute('href', `/calendar?date=2030-01-08&workout=${manualWorkoutId}`);
+    await manualRow.getByRole('button', { name: 'View Gym strength session', exact: true }).click();
+    const detail = page.locator('.imported-activity-dialog');
+    await expect(detail.getByRole('link', { name: 'View workout' })).toHaveAttribute(
+      'href',
+      `/calendar?date=2030-01-08&workout=${manualWorkoutId}`,
+    );
+    await detail.getByRole('button', { name: 'Close dialog' }).click();
     await expect(page.getByRole('row').filter({ hasText: 'Linked tempo ride' })).toContainText(
       'Linked',
     );

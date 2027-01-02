@@ -126,7 +126,7 @@ function HistoryPages({ workoutId, exercise, imperial, date }: Props) {
     </Button>
   );
   if (!first && !next && excluded.every((s) => s.reason.startsWith('Skipped')))
-    return error || null;
+    return error || (loading ? null : <p className="form-footnote">No comparable sets yet.</p>);
   return (
     <details className="strength-history">
       <summary>

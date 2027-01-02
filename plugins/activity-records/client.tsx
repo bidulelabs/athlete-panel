@@ -15,7 +15,6 @@ import { useId, useMemo, useState } from 'react';
 import {
   dateSchema,
   activityProviderLabel,
-  hasStoredRoute,
   isUnresolvedActivitySport,
   sportGroups,
   sportSubgroups,
@@ -24,33 +23,27 @@ import {
   type Activity as ActivityRecord,
   type Workout,
 } from '@athlete-panel/contracts';
-import { Activity, ArrowUpRight, Link2, Search, Unlink } from 'lucide-react';
+import { Activity, ArrowUpRight, Link2, Search } from 'lucide-react';
 import {
   dateLabel,
   distance,
   duration,
   EmptyState,
   ErrorMessage,
-  Modal,
   PageHeader,
   SportIcon,
   Stat,
-  useAction,
   useAddressValue,
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { RecordedBenchmark, LinkWorkoutDialog, mutate } from '../training/public/client';
+import { ActivitySurface } from './activity-surface';
+import { RecordHeader, RecordNumbers, recordTime } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { logCompleteness, logSentence, type LogCompleteness } from './log-completeness';
 import { activityMetricSummary } from './summary';
 import { useActivitiesInRange } from './use-activities-in-range';
-import {
-  ActivityMetrics,
-  ActivitySportControl,
-  DownloadActivityRoute,
-  AddPastRace,
-} from './public/client';
+import { ImportedActivityDetails } from './public/client';
 import { LinkedComparison } from './comparison-view';
 import { RideLinkNotice } from './ride-link-notice';
 import { RideSourcesAction } from './ride-sources-dialog';
@@ -119,7 +112,8 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
     : '';
   const [comparison, setComparison] = useAddressValue('compareActivities', '');
   const [evidenceId] = useAddressValue('activity', '');
-  const [selectedId, setSelectedId] = useState<string | null>(evidenceId || null);
+  const [manualId] = useAddressValue('manual', '');
+  const [selectedId, setSelectedId] = useState<string | null>(evidenceId || manualId || null);
   const selected = history.activities?.find((activity) => activity.id === selectedId);
   const activitiesInPeriod = useMemo(
     () =>
@@ -139,6 +133,7 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
     [data, history.activities, from, to, today],
   );
   const manualInPeriod = log?.manualSessions ?? [];
+  const manual = manualInPeriod.find((w) => w.id === selectedId);
   const showSportFilter =
     sport !== 'all' ||
     new Set([
@@ -313,7 +308,13 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
               <tbody>
                 {rows.map((row) => {
                   if (row.kind === 'manual')
-                    return <ManualSessionRow key={row.workout.id} workout={row.workout} />;
+                    return (
+                      <ManualSessionRow
+                        view={() => setSelectedId(row.workout.id)}
+                        key={row.workout.id}
+                        workout={row.workout}
+                      />
+                    );
                   const { activity } = row;
                   const linked = data.workouts.find(
                     (workout) => workout.completion?.activityId === activity.id,
@@ -420,8 +421,12 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
       {comparison && (
         <LinkedComparison key={comparison} value={comparison} onClose={() => setComparison('')} />
       )}
+      {manual && !selected && (
+        <ManualSessionDetail workout={manual} close={() => setSelectedId(null)} />
+      )}
       {selected && (
         <ActivityDetail
+          key={selected.id}
           activity={selected}
           refreshing={history.refreshing}
           onClose={() => setSelectedId(null)}
@@ -501,7 +506,72 @@ function LogStatus({
   );
 }
 
-function ManualSessionRow({ workout }: { workout: Workout }) {
+function ManualSessionDetail({ workout, close }: { workout: Workout; close: () => void }) {
+  const { data } = useWorkspace();
+  const completion = workout.completion!;
+  const date = completion.performedDate;
+  const sport = sportSelectionLabel(workout);
+  const view = (
+    <Button asChild>
+      <a href={calendarWorkoutHref(effectiveDate(workout, data.plans) ?? date, workout)}>
+        View workout <ArrowUpRight size={14} />
+      </a>
+    </Button>
+  );
+  return (
+    <ActivitySurface
+      title={workout.title}
+      description={sport}
+      dockable
+      onClose={close}
+      header={
+        <RecordHeader
+          sport={workout.sport}
+          label={sport}
+          date={date}
+          status="Manual"
+          close={close}
+          closeLabel="Close dialog"
+        >
+          {view}
+          <p className="record-copy">Edit the log or correct the sport in the workout.</p>
+        </RecordHeader>
+      }
+    >
+      <div className="dialog-body">
+        <h2>{workout.title}</h2>
+        <div className="recording-layout">
+          <div className="recording-primary">
+            <RecordNumbers
+              items={[
+                completion.durationSeconds != null && [
+                  'Recorded',
+                  recordTime(completion.durationSeconds),
+                ],
+                workout.sportSubgroup !== 'strength_training' &&
+                  completion.distanceMeters != null && [
+                    'Distance',
+                    distance(completion.distanceMeters, data.profile?.units),
+                  ],
+              ]}
+            />
+            <p className="record-copy">Logged manually · No imported measurements.</p>
+          </div>
+          <section className="imported-activity-link">
+            <h3>Workout log</h3>
+            <div className="record-fact">
+              <span>Perceived effort</span>
+              <strong>{completion.rpe == null ? 'Not rated' : completion.rpe + '/10'}</strong>
+            </div>
+            <p className="record-copy">Manual results open in the workout editor.</p>
+          </section>
+        </div>
+      </div>
+      <div className="dialog-actions">{view}</div>
+    </ActivitySurface>
+  );
+}
+function ManualSessionRow({ workout, view }: { workout: Workout; view: () => void }) {
   const { data } = useWorkspace();
   const completion = workout.completion!;
   return (
@@ -539,13 +609,8 @@ function ManualSessionRow({ workout }: { workout: Workout }) {
         <span>Logged manually</span>
       </td>
       <td className="activity-details-action">
-        <Button variant="link" asChild>
-          <a
-            aria-label={`View ${workout.title}`}
-            href={calendarWorkoutHref(completion.performedDate, workout)}
-          >
-            View <ArrowUpRight size={14} aria-hidden="true" />
-          </a>
+        <Button variant="link" onClick={view} aria-label={'View ' + workout.title}>
+          View <ArrowUpRight size={14} aria-hidden="true" />
         </Button>
       </td>
     </tr>
@@ -561,80 +626,20 @@ function ActivityDetail({
   refreshing: boolean;
   onClose: () => void;
 }) {
-  const { data, request } = useWorkspace();
-  const action = useAction();
-  const [linking, setLinking] = useState(false);
-  const linked = data.workouts.find((workout) => workout.completion?.activityId === activity.id);
-  const source = activityProviderLabel(activity.provider);
+  const { data } = useWorkspace();
+  const linked = data.workouts.find((w) => w.completion?.activityId === activity.id);
   return (
-    <>
-      <Modal
-        open
-        onClose={onClose}
-        title={activity.title || `${source} activity`}
-        description={`${sportSelectionLabel(activity)} · ${dateLabel(activity.localDate, { day: 'numeric', month: 'long', year: 'numeric' })}`}
-      >
-        <div className="dialog-body">
-          <ActivitySportControl activity={activity} linkedWorkout={linked} disabled={refreshing} />
-          <ActivityMetrics
-            activity={activity}
-            units={data.profile?.units}
-            timeZone={data.profile?.timezone}
-          />
-          <RecordedBenchmark activity={activity} linked={linked} />
-          <AddPastRace activity={activity} />
-          {hasStoredRoute(activity) && <DownloadActivityRoute id={activity.id} />}
-          <div className="form-divider" />
-          {linked ? (
-            <>
-              <h3 style={{ fontSize: 13 }}>
-                <a
-                  className="activity-linked-workout"
-                  href={`/calendar?date=${effectiveDate(linked, data.plans) ?? activity.localDate}&workout=${linked.id}`}
-                >
-                  Linked to {linked.title}
-                </a>
-              </h3>
-              <p className="form-footnote">
-                This activity is the workout’s actual result and is counted once in summaries.
-              </p>
-              <Button
-                variant="outline"
-                className="button"
-                disabled={action.busy}
-                onClick={() =>
-                  action.run(() =>
-                    mutate(request, [
-                      {
-                        action: 'workout.unlink',
-                        id: linked.id,
-                        expectedRevision: linked.revision,
-                      },
-                    ]),
-                  )
-                }
-              >
-                <Unlink size={14} />
-                Unlink workout
-              </Button>
-            </>
-          ) : (
-            <>
-              <p className="form-footnote">No workout linked.</p>
-              <Button
-                variant="outline"
-                className="button"
-                disabled={refreshing}
-                onClick={() => setLinking(true)}
-              >
-                Link a workout
-              </Button>
-            </>
-          )}
-          <ErrorMessage error={action.error} />
-        </div>
-      </Modal>
-      {linking && <LinkWorkoutDialog activity={activity} onClose={() => setLinking(false)} />}
-    </>
+    <ImportedActivityDetails
+      activity={activity}
+      linkedWorkout={linked}
+      sportEditDisabled={refreshing}
+      onClose={onClose}
+      partnerHref={
+        linked
+          ? calendarWorkoutHref(effectiveDate(linked, data.plans) ?? activity.localDate, linked)
+          : undefined
+      }
+      allowLinking
+    />
   );
 }

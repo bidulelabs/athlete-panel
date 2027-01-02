@@ -1024,7 +1024,7 @@ function TrainerLaunchAction({
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="default"
       className="button"
       onClick={() => navigate(`/trainer?workout=${encodeURIComponent(workout.id)}`)}
     >

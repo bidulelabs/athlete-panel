@@ -87,7 +87,8 @@ for (const theme of ['light', 'dark']) {
       await expect(receipt).toContainText('Proposal undone');
       await page.goto('/calendar?date=2026-10-08&workout=' + runs.partial);
       const inspector = page.locator('.inspector');
-      for (const text of ['Trail running', 'Garmin linked', runs.reason, '42m', 'Partial'])
+      await expect(inspector.getByRole('button', { name: /Garmin Linked/ })).toBeVisible();
+      for (const text of ['Trail running', runs.reason, '42 min', 'Partial'])
         await expect(inspector).toContainText(text);
     },
   );

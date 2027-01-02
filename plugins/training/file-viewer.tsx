@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { DetailRow } from './record-detail';
 import { FileText, Play, Square, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Attachment, LibraryFile } from '@athlete-panel/contracts';
 import { Button, Modal } from '@athlete-panel/ui';
@@ -219,41 +220,60 @@ function FileViewer({ file, close }: { file: LibraryFile; close: () => void }) {
     </Modal>
   );
 }
-export function FileTile({ file, label }: { file: LibraryFile; label?: string }) {
+export function FileTile({
+  file,
+  label,
+  compact,
+}: {
+  file: LibraryFile;
+  label?: string;
+  compact?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        className="file-tile"
-        type="button"
-        aria-label={'Preview ' + file.name}
-        title={file.name}
-        onClick={() => setOpen(true)}
-      >
-        <span className="file-thumb">
-          {file.type === 'application/pdf' ? (
-            <>
-              <FileText size={22} />
-              PDF
-            </>
-          ) : (
-            <Thumbnail file={file} />
-          )}
-          {file.type === 'image/gif' && <small>GIF</small>}
-        </span>
-        <span>{file.name}</span>
-        {label && <small>{label}</small>}
-      </button>
+      {compact ? (
+        <DetailRow
+          icon={file.type === 'application/pdf' ? FileText : <Thumbnail file={file} />}
+          label={file.name}
+          name={'Preview ' + file.name}
+          detail={label + ' · ' + (file.type === 'application/pdf' ? 'PDF' : file.type)}
+          onClick={() => setOpen(true)}
+        />
+      ) : (
+        <button
+          className="file-tile"
+          type="button"
+          aria-label={'Preview ' + file.name}
+          title={file.name}
+          onClick={() => setOpen(true)}
+        >
+          <span className="file-thumb">
+            {file.type === 'application/pdf' ? (
+              <>
+                <FileText size={22} />
+                PDF
+              </>
+            ) : (
+              <Thumbnail file={file} />
+            )}
+            {file.type === 'image/gif' && <small>GIF</small>}
+          </span>
+          <span>{file.name}</span>
+          {label && <small>{label}</small>}
+        </button>
+      )}
       {open && <FileViewer file={file} close={() => setOpen(false)} />}
     </>
   );
 }
-export function AttachedFiles({ links }: { links: Attachment[] }) {
+export function AttachedFiles({ links, compact }: { links: Attachment[]; compact?: boolean }) {
   if (!links.length) return null;
   return (
-    <div className="file-strip">
+    <div className={compact ? 'record-files' : 'file-strip'}>
       {links.map(({ file, usage }) => (
         <FileTile
+          compact={compact}
           key={usage + file.id}
           file={file}
           label={usage === 'log' ? 'Workout log' : 'Preparation'}

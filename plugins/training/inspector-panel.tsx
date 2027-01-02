@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Sheet, SheetContent, SheetTitle } from '@athlete-panel/ui';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Sheet, SheetContent, SheetTitle, useInspectorDock } from '@athlete-panel/ui';
 import './inspector.css';
+import './session.css';
 
 export function InspectorPanel({
   children,
@@ -15,49 +16,46 @@ export function InspectorPanel({
   deferResize?: boolean;
   alwaysOverlay?: boolean;
 }) {
-  const [overlay, setOverlay] = useState(
-    () =>
-      alwaysOverlay ||
-      (typeof window !== 'undefined' && window.matchMedia('(max-width: 1535px)').matches),
-  );
-  const trigger = useRef<HTMLElement | null>(
-    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null,
-  );
+  const { docked, onDockKeyDown, dismissBlocked } = useInspectorDock({
+    dockable: !alwaysOverlay,
+    deferResize,
+    onClose,
+  });
   const panel = useRef<HTMLDivElement>(null);
+  const field = useRef<{ id: string; start: number; end: number } | null>(null);
   const focusedAction = useRef<string | null>(null);
   const focusAction = () => {
+    if (field.current) {
+      const input = document.getElementById(field.current.id);
+      if (input instanceof HTMLTextAreaElement) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(field.current.start, field.current.end);
+        input.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+    }
     const buttons = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
     (
       buttons.find(
         (button) =>
           (button.getAttribute('aria-label') || button.textContent) === focusedAction.current,
-      ) ?? buttons[0]
+      ) ??
+      buttons.find((b) => b.getAttribute('aria-label') === 'Close workout details') ??
+      buttons[0]
     )?.focus({ preventScroll: true });
   };
   useEffect(() => {
-    return () => {
-      if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
-    };
-  }, []);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 1535px)');
-    const sync = () => {
-      if (!deferResize) setOverlay(alwaysOverlay || media.matches);
-    };
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, [deferResize, alwaysOverlay]);
-  useEffect(() => {
-    if (!overlay && !deferResize) focusAction();
-  }, [overlay]);
-  const confirming = () =>
-    Boolean(document.querySelector('[role="alertdialog"][data-state="open"]'));
+    if (docked) focusAction();
+  }, [docked]);
   const content = (
     <aside
+      onSelect={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLTextAreaElement)
+          field.current = { id: target.id, start: target.selectionStart, end: target.selectionEnd };
+      }}
       onFocusCapture={(event) => {
+        if (!(event.target instanceof HTMLTextAreaElement)) field.current = null;
         if (
           event.target instanceof HTMLButtonElement &&
           event.target.closest('.inspector') === event.currentTarget
@@ -71,12 +69,12 @@ export function InspectorPanel({
       {children}
     </aside>
   );
-  if (overlay)
+  if (!docked)
     return (
       <Sheet
         open
         onOpenChange={(open) => {
-          if (!open && !deferResize && !confirming()) onClose();
+          if (!open && !dismissBlocked()) onClose();
         }}
       >
         <SheetContent
@@ -91,10 +89,10 @@ export function InspectorPanel({
           }}
           onCloseAutoFocus={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => {
-            if (deferResize || confirming()) event.preventDefault();
+            if (dismissBlocked()) event.preventDefault();
           }}
           onInteractOutside={(event) => {
-            if (deferResize || confirming()) event.preventDefault();
+            if (dismissBlocked()) event.preventDefault();
           }}
         >
           <SheetTitle className="sr-only">Workout details</SheetTitle>
@@ -103,21 +101,7 @@ export function InspectorPanel({
       </Sheet>
     );
   return (
-    <div
-      ref={panel}
-      className="inspector-frame"
-      data-overlay="false"
-      onKeyDown={(event) => {
-        if (
-          event.key === 'Escape' &&
-          !deferResize &&
-          !document.querySelector('[role="alertdialog"][data-state="open"]')
-        ) {
-          event.preventDefault();
-          onClose();
-        }
-      }}
-    >
+    <div ref={panel} className="inspector-frame" data-overlay="false" onKeyDown={onDockKeyDown}>
       {content}
     </div>
   );

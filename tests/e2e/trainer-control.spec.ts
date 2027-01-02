@@ -1,3 +1,4 @@
+import { openMeasurements } from './record-details';
 import { openPlanDetails } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
@@ -859,7 +860,7 @@ test.describe('installed live smart trainer control', () => {
         expect(completion?.linkMethod).toBe('automatic');
         await page.goto('/activities');
         await page.getByRole('button', { name: 'View Pyramid ' + id.slice(0, 6) }).click();
-        const details = page.getByRole('dialog');
+        const details = await openMeasurements(page);
         await expect(details.getByText('192 W')).toBeVisible();
         await expect(details.getByRole('heading', { name: 'Heart-rate zones' })).toBeVisible();
       },

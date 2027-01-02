@@ -1,4 +1,5 @@
 'use client';
+import { Play, Download } from 'lucide-react';
 import { useMemo, useState, type MouseEvent } from 'react';
 import {
   Button,
@@ -20,7 +21,15 @@ function RidePreview({ ride, onClose }: { ride: Ride; onClose: () => void }) {
   const peak = Math.max(...ride.segments.map((s) => Math.max(s.effort.from, s.effort.to)));
   const y = (ratio: number) => 94 - (ratio / peak) * 86;
   return (
-    <Modal open onClose={onClose} title="Ride preview" description={ride.title} wide>
+    <Modal
+      open
+      back={onClose}
+      className="record-page ride-preview"
+      onClose={onClose}
+      title="Ride preview"
+      description={ride.title}
+      wide
+    >
       <div className="dialog-body zwo-preview">
         <p>
           <strong>{clock(ride.total)} total</strong> · {ride.segments.length} segments
@@ -57,7 +66,10 @@ function RidePreview({ ride, onClose }: { ride: Ride; onClose: () => void }) {
                 : s.effort.kind === 'ramp'
                   ? 'Ramp · '
                   : ''}
-              {s.effort.label}
+              {s.effort.label.replace(
+                /(\d+\.\d+)%/g,
+                (_, n: string) => (Number(Number(n).toFixed(1)) || Number(n)) + '%',
+              )}
               <div>{s.previewCue ?? s.cue}</div>
             </li>
           ))}
@@ -94,6 +106,9 @@ export default function CyclingExport({
   const { ride } = analysis;
   return (
     <>
+      <Button type="button" variant="outline" className="button" onClick={() => setPreview(true)}>
+        <Play size={16} /> Preview ride
+      </Button>
       <Button
         type="button"
         variant="outline"
@@ -107,10 +122,7 @@ export default function CyclingExport({
           }
         }}
       >
-        Download ZWO
-      </Button>
-      <Button type="button" variant="outline" className="button" onClick={() => setPreview(true)}>
-        Preview ride
+        <Download size={16} /> Download ZWO
       </Button>
       <div className="zwo-help">
         <p>

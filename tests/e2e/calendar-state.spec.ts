@@ -11,6 +11,7 @@ if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic inst
 
 async function preview(page: Page, linkMethod: 'automatic' | 'manual' = 'automatic') {
   let state = calendarFixture();
+  state.activities[0]!.normalizedPowerWatts = 195;
   state.health = [];
   state.notes = [];
   state.injuries = [];
@@ -219,7 +220,7 @@ test('all completion and linking states stay explicit across widths and themes',
         'data-overlay',
         String(width < 1536),
       );
-      await expect(page.getByText('Linked automatically by day and sport.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /Garmin Linked automatically/ })).toBeVisible();
       const details = page.getByRole('complementary', { name: 'Workout details' });
       expect(await details.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
 
@@ -250,7 +251,7 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
     }
     await page.getByRole('button', { name: 'Open Steady endurance ride', exact: true }).click();
     const inspector = page.getByRole('complementary', { name: 'Workout details' });
-    const block = inspector.getByRole('region', { name: 'Garmin linked' });
+    const block = page.getByRole('dialog', { name: 'More actions' });
     const view = block.getByRole('button', { name: 'View imported activity' });
     const unlink = block.getByRole('button', { name: 'Unlink activity' });
     const confirmation = page.getByRole('alertdialog', { name: 'Unlink Garmin activity?' });
@@ -258,22 +259,33 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);
+      await inspector.getByRole('button', { name: 'More actions' }).click();
       for (const button of [view, unlink]) {
         await expect(button).toBeInViewport({ ratio: 1 });
         expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
       await expect(
-        inspector.getByRole('button', { name: 'Link an activity', exact: true }),
+        block.getByRole('button', { name: 'Link an activity', exact: true }),
       ).toHaveCount(0);
 
       await view.click();
       const imported = page.getByRole('dialog', { name: 'Morning ride' });
-      await expect(imported.getByText('Imported measurements are read-only.')).toBeVisible();
-      await imported.getByRole('button', { name: 'Edit sport' }).click();
+      await expect(imported.getByRole('button', { name: /Garmin Read-only/ })).toBeVisible();
+      await expect(imported.getByText('Normalized power', { exact: true })).toHaveCount(0);
+      await imported.locator('.recording-rows button').first().press('Enter');
+      const measures = page.getByRole('dialog', { name: /measurements|heart rate/i });
+      await expect(measures.getByText('Normalized power', { exact: true })).toBeVisible();
+      await expect(measures).toContainText('195 W');
+      await expect(measures).toContainText('Some zones unavailable');
+      await expect(measures.getByText('0s', { exact: true })).toBeVisible();
+      await measures.getByRole('button', { name: 'Back' }).click();
+      await imported.getByRole('button', { name: 'More actions' }).click();
+      await block.getByRole('button', { name: 'Correct sport' }).click();
       await page
         .getByRole('dialog', { name: 'Edit sport' })
         .getByRole('button', { name: 'Cancel' })
         .click();
+      await block.getByRole('button', { name: 'Done' }).click();
       await imported.getByRole('button', { name: 'Back to workout' }).click();
       await expect(view).toBeFocused();
       await unlink.click();
@@ -285,13 +297,8 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
       if (theme === 'dark') await page.keyboard.press('Escape');
       else await confirmation.getByRole('button', { name: 'Keep linked' }).click();
       await expect(unlink).toBeFocused();
+      if (theme === 'dark') await block.getByRole('button', { name: 'Done' }).click();
     }
-    const measurements = inspector.getByText('More measurements', { exact: true });
-    await expect(inspector.getByText('Normalized power', { exact: true })).toBeHidden();
-    await measurements.press('Enter');
-    await expect(inspector.getByText('Normalized power', { exact: true })).toBeVisible();
-    await expect(inspector.locator('details[open]')).toContainText('Unavailable');
-    await measurements.press('Enter');
     expect(requests).toHaveLength(0);
     if (calendar) {
       fail(true);
@@ -306,9 +313,11 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
     await confirmation.getByRole('button', { name: 'Unlink activity' }).click();
     await expect(confirmation).toHaveCount(0);
     await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeFocused();
+    await inspector.getByRole('button', { name: 'More actions' }).click();
     await expect(
-      inspector.getByRole('button', { name: 'Link an activity', exact: true }),
+      block.getByRole('button', { name: 'Link an activity', exact: true }),
     ).toBeVisible();
+    await block.getByRole('button', { name: 'Done' }).click();
     expect(requests).toHaveLength(calendar ? 2 : 1);
     expect(requests.at(-1)?.commands).toEqual([
       { action: 'workout.unlink', id: id(2), expectedRevision: 1 },
@@ -326,8 +335,10 @@ test('a pending reorder keeps View available and waits to unlink the saved revis
   const { requests } = await preview(page);
   await page.getByRole('button', { name: 'Open Partial linked run', exact: true }).click();
   const inspector = page.getByRole('complementary', { name: 'Workout details' });
-  const view = inspector.getByRole('button', { name: 'View imported activity' });
-  const unlink = inspector.getByRole('button', { name: 'Unlink activity' });
+  await inspector.getByRole('button', { name: 'More actions' }).click();
+  const block = page.getByRole('dialog', { name: 'More actions' });
+  const view = block.getByRole('button', { name: 'View imported activity' });
+  const unlink = block.getByRole('button', { name: 'Unlink activity' });
   let releaseReorder!: () => void;
   const heldReorder = new Promise<void>((resolve) => {
     releaseReorder = resolve;
@@ -341,7 +352,8 @@ test('a pending reorder keeps View available and waits to unlink the saved revis
     { times: 1 },
   );
   const reorder = page.waitForRequest('**/api/plugins/training/mutate');
-  await inspector.getByRole('button', { name: 'Move earlier in day' }).click();
+  await block.getByText('Reorder day', { exact: true }).click();
+  await block.getByRole('button', { name: 'Move earlier in day' }).click();
   try {
     expect((await reorder).postDataJSON().commands[0].action).toBe('workout.reorder');
     await expect(unlink).toBeDisabled();
@@ -371,24 +383,32 @@ test('activity-first linking sorts same-day workouts first and refreshes the com
   const { requests } = await preview(page);
   await page.getByRole('button', { name: 'Open activity River path run', exact: true }).click();
   const activity = page.getByRole('dialog', { name: 'River path run', exact: true });
-  await activity.getByRole('button', { name: 'Link a workout', exact: true }).click();
+  await activity.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Link a workout', exact: true }).click();
   const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
   await expect(linking.locator('option').nth(1)).toContainText('Same day');
   await expect(linking.getByRole('option', { name: /Previous training block/ })).toHaveCount(1);
   // UX-08. Review the entire choice outside the native picker, then change it.
   const picker = linking.getByRole('combobox', { name: 'Workout', exact: true });
   await picker.selectOption(id(110));
-  const previewText = linking.locator('p[aria-live="polite"]');
+  const previewText = linking
+    .locator('div[aria-live="polite"]')
+    .filter({ has: page.getByRole('heading') });
   await expect(previewText).toContainText(
     'Previous training block with a long title that wraps on a narrow phone screen',
   );
-  await expect(previewText).toContainText('1 Dec 2029 · Running · Planned 45m');
+  await expect(previewText).toContainText('1 Dec');
+  await expect(previewText).toContainText('Running');
+  await expect(previewText).toContainText('45 min');
   expect(await previewText.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await picker.selectOption(id(101));
   await expect(previewText).toContainText('Same-day run');
-  await expect(previewText).toContainText('6 Jan 2030 · Running · Planned 45m');
-  await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
+  await expect(linking).toContainText('6 Jan 2030');
+  await expect(previewText).toContainText('Running');
+  await expect(previewText).toContainText('45 min');
+  await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
   await expect(linking).not.toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
   await expect(activity.getByRole('button', { name: 'Same-day run', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   const card = page.getByRole('button', { name: 'Open Same-day run', exact: true });
@@ -405,23 +425,26 @@ test('stale link drafts retain their selected workout and original revision thro
 }) => {
   const state = await preview(page);
   await page.getByRole('button', { name: 'Open activity River path run', exact: true }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Link a workout', exact: true }).click();
   const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
   await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(id(101));
   state.fail(true);
   state.advance();
-  await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
+  await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
   await expect(linking.getByRole('alert')).toBeVisible();
   await linking.getByRole('button', { name: 'Reload saved data', exact: true }).click();
   await expect(linking.getByRole('status')).toContainText('Saved data reloaded');
   await expect(linking.getByRole('combobox', { name: 'Workout', exact: true })).toHaveValue(
     id(101),
   );
-  await linking.getByRole('button', { name: 'Link a workout', exact: true }).click();
+  await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
   await expect
     .poll(() => state.requests.map((r) => r.commands[0]!.expectedRevision))
     .toEqual([1, 1]);
+  await expect(linking.getByRole('alert')).toContainText('This workout changed.');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Link a workout', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'River path run', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Link a workout', exact: true })).toBeFocused();
 });

@@ -1,7 +1,9 @@
 'use client';
-import type { ReactNode } from 'react';
+import { Pencil } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { ExerciseHistory } from './exercise-history';
-import { withoutSet } from './set-drafts';
+import { MovementList, movementResults } from './movement-list';
+import { repeatSet, withoutSet } from './set-drafts';
 import { performedSets, strengthTarget } from './strength-comparison';
 import { sessionLabel } from './strength-display';
 import type { Attachment, ExerciseSetsEdit, RecordedSets } from '@athlete-panel/contracts';
@@ -20,6 +22,7 @@ import {
 } from '@athlete-panel/contracts';
 import {
   Button,
+  useConfirm,
   Checkbox,
   Field,
   Input,
@@ -273,7 +276,12 @@ function plannedLoad(exercise: Exercise, imperial: boolean) {
 }
 
 export function ExerciseLoadFields({
+  sessionNote,
+  planned,
   edits,
+  active,
+  select,
+  note,
   openSet,
   stage,
   date,
@@ -283,7 +291,12 @@ export function ExerciseLoadFields({
   settings,
 }: {
   workout: Workout;
+  sessionNote?: ReactNode;
+  planned?: string;
   edits: ExerciseSetsEdit[];
+  active: number;
+  select: (index: number) => void;
+  note: (name: string) => void;
   openSet: (id: string, index?: number) => void;
   stage: (id: string, name: string, sets: RecordedSets | null) => void;
   date: string | null;
@@ -298,139 +311,195 @@ export function ExerciseLoadFields({
       (location?.mode !== 'bodyweight' && location?.items.some((i) => i.equipmentId === d.id)),
   );
   const rows = strengthLogRows(workout);
+  const confirm = useConfirm();
   if (!rows.length) return null;
   return (
     <section aria-label="Weights and reps">
-      <h3>Weights and reps</h3>
       <datalist id="equipment-used-options">
         {suggestions.map((d) => (
           <option key={d.id} value={d.name} />
         ))}
       </datalist>
-      <p className="form-footnote">
-        Enter the total added weight. Use 0 for bodyweight or leave it blank if unknown.
-      </p>
-      {rows.map(({ id, label, load, sets, exercise, name }, index) => {
-        const edit = edits.find((e) => e.exerciseId === id);
-        const current = edit ? edit.sets : sets;
-        const target = exercise && strengthTarget(exercise);
-        const detailed =
-          !!edit ||
-          !!sets?.details ||
-          (!sets && !load && (target?.measure === 'hold' || target?.loadKind === 'assisted'));
-        return (
-          <fieldset className="exercise-editor" key={id}>
-            <legend>{label}</legend>
-            {exercise &&
-              (exercise.sets != null ||
-                exercise.repetitions ||
-                plannedLoad(exercise, imperial)) && (
-                <p className="form-footnote">
-                  Prescribed:{' '}
-                  {[
-                    exercise.sets != null && `${exercise.sets} sets`,
-                    exercise.repetitions,
-                    plannedLoad(exercise, imperial),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
+      <MovementList
+        rows={movementResults(rows, edits)}
+        active={active}
+        select={select}
+        imperial={imperial}
+        editing
+        note={sessionNote}
+        planned={planned}
+        recorded={!!workout.completion}
+      >
+        {(index, selected) => {
+          const { id, label, load, sets, exercise, name } = rows[index]!;
+          const edit = edits.find((e) => e.exerciseId === id);
+          const current = edit ? edit.sets : sets;
+          const target = exercise && strengthTarget(exercise);
+          const detailed =
+            !!edit ||
+            !!sets?.details ||
+            (!sets && !load && (target?.measure === 'hold' || target?.loadKind === 'assisted'));
+          return (
+            <fieldset className="exercise-editor" key={id}>
+              <legend>
+                <small>
+                  Exercise {index + 1} of {rows.length}
+                </small>
+                {label}
+              </legend>
+              {exercise &&
+                (exercise.sets != null ||
+                  exercise.repetitions ||
+                  plannedLoad(exercise, imperial)) && (
+                  <p className="form-footnote">
+                    Prescribed:{' '}
+                    {[
+                      exercise.sets != null && `${exercise.sets} sets`,
+                      exercise.repetitions,
+                      plannedLoad(exercise, imperial),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+              {exercise?.instructions && (
+                <details className="session-disclosure">
+                  <summary>Instructions</summary>
+                  <p>{exercise.instructions}</p>
+                </details>
               )}
-            {exercise && (
-              <ExerciseHistory
-                workoutId={workout.id}
-                date={date}
-                exercise={exercise}
-                imperial={imperial}
-              />
-            )}
-            {detailed ? (
-              <div aria-label="Performed sets">
-                {current &&
-                  performedSets(current).map((s, i) => (
-                    <div key={s.setId} className="strength-heading">
-                      <span>
-                        Set {i + 1} ·{' '}
-                        {sessionLabel(
-                          {
-                            measure: current.measure ?? 'reps',
-                            perSide: !!current.perSide,
-                            sets: [s],
-                          },
-                          imperial,
+              {selected && exercise && (
+                <ExerciseHistory
+                  workoutId={workout.id}
+                  date={date}
+                  exercise={exercise}
+                  imperial={imperial}
+                />
+              )}
+              {detailed ? (
+                <div aria-label="Performed sets">
+                  {current &&
+                    performedSets(current).map((s, i) => (
+                      <div key={s.setId} className="strength-heading">
+                        <span>
+                          Set {i + 1} ·{' '}
+                          {sessionLabel(
+                            {
+                              measure: current.measure ?? 'reps',
+                              perSide: !!current.perSide,
+                              sets: [s],
+                            },
+                            imperial,
+                            true,
+                          )}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="link"
+                          aria-label={'Edit set ' + (i + 1)}
+                          onClick={() => openSet(id, i)}
+                        >
+                          <Pencil size={14} />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          aria-label={'Remove set ' + (i + 1)}
+                          onClick={async () => {
+                            if (
+                              await confirm(
+                                'Remove set ' + (i + 1) + ' from ' + label + ' in this draft?',
+                                'Remove set',
+                              )
+                            )
+                              stage(id, name, withoutSet(current, i));
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </Button>
+                      </div>
+                    ))}
+                  {!current && <p>No sets recorded.</p>}
+                </div>
+              ) : (
+                <details open={!!sets || !!load || rows.length <= 3} className="session-disclosure">
+                  <summary>Enter multiple sets together</summary>
+                  <div className="form-grid quick-totals">
+                    <p className="form-footnote">
+                      Shared load · 0 for bodyweight, blank if unknown.
+                    </p>
+                    <Field label={`Weight used · ${imperial ? 'lb' : 'kg'}`}>
+                      <Input
+                        type="number"
+                        step="any"
+                        min="0"
+                        name={`weight-${id}`}
+                        placeholder="Unknown"
+                        defaultValue={unitFieldText(
+                          load?.weightKg,
+                          imperial ? kilogramsPerPound : 1,
                         )}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="link"
-                        aria-label={'Edit set ' + (i + 1)}
-                        onClick={() => openSet(id, i)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        aria-label={'Remove set ' + (i + 1)}
-                        onClick={() => stage(id, name, withoutSet(current, i))}
-                      >
-                        <Trash2 size={16} />
-                      </Button>
-                    </div>
-                  ))}
-                {!current && <p>No sets recorded.</p>}
-              </div>
-            ) : (
-              <div className="form-grid">
-                <Field label={`Weight used · ${imperial ? 'lb' : 'kg'}`}>
-                  <Input
-                    type="number"
-                    step="any"
-                    min="0"
-                    name={`weight-${id}`}
-                    placeholder="Unknown"
-                    defaultValue={unitFieldText(load?.weightKg, imperial ? kilogramsPerPound : 1)}
-                  />
-                </Field>
-                <Field label="Equipment used">
-                  <Input
-                    list="equipment-used-options"
-                    name={`equipment-${id}`}
-                    maxLength={255}
-                    defaultValue={load?.equipment ?? ''}
-                    placeholder="e.g. 2 × 8 kg kettlebells"
-                  />
-                </Field>
-                <Field
-                  label="Reps per set"
-                  hint="Separate sets with commas. Use ? for an unknown count."
+                      />
+                    </Field>
+                    <Field label="Equipment used">
+                      <Input
+                        list="equipment-used-options"
+                        name={`equipment-${id}`}
+                        maxLength={255}
+                        defaultValue={load?.equipment ?? ''}
+                        placeholder="e.g. 2 × 8 kg kettlebells"
+                      />
+                    </Field>
+                    <Field
+                      label="Reps per set"
+                      hint="Separate sets with commas. Use ? for an unknown count."
+                    >
+                      <Input
+                        name={`reps-${id}`}
+                        placeholder="e.g. 8, 8, 6"
+                        defaultValue={sets?.reps.map((count) => count ?? '?').join(', ') ?? ''}
+                      />
+                    </Field>
+                    <label className="checkbox-row">
+                      <Checkbox name={`per-side-${id}`} defaultChecked={sets?.perSide === true} />
+                      Reps counted per side
+                    </label>
+                  </div>
+                </details>
+              )}
+              {current &&
+                exercise?.sets &&
+                current.reps.length >= exercise.sets &&
+                index + 1 < rows.length && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    disabled={(current?.reps.length ?? 0) >= 100}
+                    onClick={() => openSet(id)}
+                  >
+                    <Plus size={14} />
+                    Extra set
+                  </Button>
+                )}
+              {current?.details && current.reps.length < 100 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => stage(id, name, repeatSet(current))}
                 >
-                  <Input
-                    name={`reps-${id}`}
-                    placeholder="e.g. 8, 8, 6"
-                    defaultValue={sets?.reps.map((count) => count ?? '?').join(', ') ?? ''}
-                  />
-                </Field>
-                <label className="checkbox-row">
-                  <Checkbox name={`per-side-${id}`} defaultChecked={sets?.perSide === true} />
-                  Reps counted per side
-                </label>
-              </div>
-            )}
-            <Button
-              data-add-set={id}
-              type="button"
-              variant="link"
-              disabled={(current?.reps.length ?? 0) >= 100}
-              onClick={() => openSet(id)}
-            >
-              <Plus size={14} />
-              Log set
-            </Button>
-            {exercise && fileField?.(id, index)}
-          </fieldset>
-        );
-      })}
+                  Repeat last set
+                </Button>
+              )}
+              {exercise && (
+                <Button type="button" variant="link" onClick={() => note(name)}>
+                  Substitution or skip…
+                </Button>
+              )}
+              {exercise && fileField?.(id, index)}
+            </fieldset>
+          );
+        }}
+      </MovementList>
     </section>
   );
 }
@@ -453,12 +522,19 @@ function ExerciseTarget({ exercise, imperial }: { exercise: Exercise; imperial: 
         </div>
       )}
       {load && <p>Planned load · {load}</p>}
-      {instructions && <p className="prescription-note">{instructions}</p>}
+      {instructions && (
+        <details className="session-disclosure">
+          <summary>Instructions</summary>
+          <p className="prescription-note">{instructions}</p>
+        </details>
+      )}
     </>
   );
 }
 
 export function ExercisePrescription({
+  overview,
+  onSelectExercise,
   history,
   logSet,
   attachments = [],
@@ -468,11 +544,14 @@ export function ExercisePrescription({
 }: {
   exercises: Exercise[];
   imperial: boolean;
+  overview?: ReactNode;
   history?: { workoutId: string; date: string | null };
-  logSet?: (id: string) => void;
+  onSelectExercise?: (id: string) => void;
+  logSet?: (id: string, index?: number | 'repeat') => void;
   attachments?: Attachment[];
   completion?: Completion | null;
 }) {
+  const [active, select] = useState(0);
   const rows = strengthLogRows({ exercises, completion: completion ?? null });
   const missing = new Map(
     attachments.flatMap((l) =>
@@ -485,62 +564,111 @@ export function ExercisePrescription({
   const recorded = completion && completion.status !== 'skipped';
   return (
     <section className="inspector-section prescription" aria-label="Strength prescription">
-      <h3>Exercises</h3>
-      <ol className="prescription-list" role="list">
-        {rows.map(({ id, label, exercise, load, sets }) => (
-          <li key={id} className="prescription-step">
-            <div className="strength-heading">
-              <strong>
-                {label}
-                {exercise?.variant ? ' · ' + exercise.variant : ''}
-              </strong>
-              {logSet && exercise && (sets?.reps.length ?? 0) < 100 && (
-                <Button
-                  variant="link"
-                  type="button"
-                  aria-label={'Log set · ' + label}
-                  onClick={() => logSet(id)}
-                >
-                  <Plus size={14} />
-                  Log set
-                </Button>
+      <MovementList
+        overview={overview}
+        rows={movementResults(rows, [])}
+        active={Math.min(active, rows.length - 1)}
+        select={(i) => {
+          select(i);
+          const row = rows[i];
+          if (row) onSelectExercise?.(row.id);
+        }}
+        recorded={!!recorded}
+        imperial={imperial}
+      >
+        {(i, selected) => {
+          const { id, label, exercise, load, sets } = rows[i]!;
+          return (
+            <div className="prescription-step">
+              <small className="exercise-index">
+                Exercise {i + 1} of {rows.length}
+              </small>
+              <div className="strength-heading">
+                {(logSet || history) && (
+                  <strong>
+                    {label}
+                    {exercise?.variant ? ' · ' + exercise.variant : ''}
+                  </strong>
+                )}
+                {logSet && exercise && (sets?.reps.length ?? 0) < 100 && (
+                  <Button
+                    variant="link"
+                    type="button"
+                    aria-label={'Log set · ' + label}
+                    onClick={() => logSet(id)}
+                  >
+                    <Plus size={14} />
+                    Log set
+                  </Button>
+                )}
+              </div>
+              {exercise ? (
+                <ExerciseTarget exercise={exercise} imperial={imperial} />
+              ) : (
+                <p>No longer prescribed</p>
               )}
+              {sets?.details && logSet && (
+                <>
+                  {performedSets(sets).map((set, i) => (
+                    <Button
+                      key={set.setId}
+                      type="button"
+                      className="recorded-set"
+                      variant="ghost"
+                      onClick={() => logSet(id, i)}
+                    >
+                      <span className="sr-only">Edit set {i + 1} · </span>
+                      <span aria-hidden>Set {i + 1} · </span>{' '}
+                      {sessionLabel(
+                        { measure: sets.measure ?? 'reps', perSide: !!sets.perSide, sets: [set] },
+                        imperial,
+                        true,
+                      )}
+                      <Pencil size={14} />
+                    </Button>
+                  ))}
+                  {sets.reps.length < 100 && (
+                    <Button type="button" variant="outline" onClick={() => logSet(id, 'repeat')}>
+                      Repeat last set
+                    </Button>
+                  )}
+                </>
+              )}
+              {selected && exercise && history && (
+                <ExerciseHistory {...history} exercise={exercise} imperial={imperial} />
+              )}
+              {recorded && (!sets?.details || !logSet) && (
+                <dl className="exercise-load-comparison" aria-label="Recorded results">
+                  {!sets?.details && (
+                    <div>
+                      <dt>Weight used</dt>
+                      <dd>{weightUsedText(load, imperial)}</dd>
+                    </div>
+                  )}
+                  {sets && (!sets.details || !logSet) && (
+                    <div>
+                      <dt>{sets.details ? 'Performed sets' : 'Reps performed'}</dt>
+                      <dd>{recordedSetsText(sets, imperial)}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              <AttachedFiles links={attachments.filter((l) => l.exerciseId === id)} />
             </div>
-            {exercise ? (
-              <ExerciseTarget exercise={exercise} imperial={imperial} />
-            ) : (
+          );
+        }}
+      </MovementList>
+      {!!missing.size && (
+        <ol className="prescription-list" role="list">
+          {Array.from(missing, ([id, name]) => (
+            <li key={id} className="prescription-step">
+              <strong>{name}</strong>
               <p>No longer prescribed</p>
-            )}
-            {exercise && history && (
-              <ExerciseHistory {...history} exercise={exercise} imperial={imperial} />
-            )}
-            {recorded && (
-              <dl className="exercise-load-comparison" aria-label="Recorded results">
-                {!sets?.details && (
-                  <div>
-                    <dt>Weight used</dt>
-                    <dd>{weightUsedText(load, imperial)}</dd>
-                  </div>
-                )}
-                {sets && (
-                  <div>
-                    <dt>{sets.details ? 'Performed sets' : 'Reps performed'}</dt>
-                    <dd>{recordedSetsText(sets, imperial)}</dd>
-                  </div>
-                )}
-              </dl>
-            )}
-            <AttachedFiles links={attachments.filter((l) => l.exerciseId === id)} />
-          </li>
-        ))}
-        {Array.from(missing, ([id, name]) => (
-          <li key={id} className="prescription-step">
-            <strong>{name}</strong>
-            <p>No longer prescribed</p>
-            <AttachedFiles links={attachments.filter((l) => l.exerciseId === id)} />
-          </li>
-        ))}
-      </ol>
+              <AttachedFiles links={attachments.filter((l) => l.exerciseId === id)} />
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }

@@ -31,6 +31,11 @@ export async function checkPublicDemo(page: Page, origin: string) {
   await page.keyboard.press('Escape');
 
   await easyMiles.click();
+  const details = page.getByRole('complementary', { name: 'Workout details' });
+  await expect(details).toBeVisible();
+  // The demo ride moves into history as the week progresses.
+  if (await details.getByText(/^(Completed|Partial|Skipped)$/).count())
+    await details.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('button', { name: 'Preview ride', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download ZWO', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ride on trainer', exact: true })).toBeVisible();

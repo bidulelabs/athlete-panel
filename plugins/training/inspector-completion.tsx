@@ -11,7 +11,7 @@ import {
   useConfirm,
   useWorkspace,
 } from '@athlete-panel/ui';
-import { Check, LoaderCircle, PenLine } from 'lucide-react';
+import { LoaderCircle, PenLine } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { completionDuration } from './completion-state';
 import { todayInTimeZone } from './dates';
@@ -201,6 +201,7 @@ export function useInspectorCompletion(workout: Workout, inspectorBusy: boolean)
     busy: write.busy,
     draftLocked: write.draftLocked,
     writeLocked: write.writeLocked,
+    preferQuick: workout.sportSubgroup === 'mobility' && !workout.exercises?.length,
     command,
     receipt,
     error: write.error,
@@ -215,14 +216,26 @@ export function useInspectorCompletion(workout: Workout, inspectorBusy: boolean)
 
 export function InspectorCompletion({
   state,
+  strength,
+  linked,
+  onFeedback,
   completed,
   onLog,
+  feedback,
 }: {
   state: ReturnType<typeof useInspectorCompletion>;
+  strength?: boolean;
+  linked?: boolean;
+  onFeedback?: () => void;
   completed: boolean;
   onLog: () => void;
+  feedback?: Pick<
+    ReturnType<typeof import('./session-feedback').useSessionFeedback>,
+    'actions' | 'error' | 'dirty' | 'busy'
+  >;
 }) {
   const { busy, draftLocked, writeLocked, command, receipt, error, logButton } = state;
+  const logSecondary = command ? state.preferQuick : !strength && !!feedback?.actions;
   const footer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = footer.current!;
@@ -241,39 +254,53 @@ export function InspectorCompletion({
   return (
     <div ref={footer} className="inspector-completion">
       <ErrorMessage error={error} />
+      {feedback?.error}
       <div className="completion-feedback">
         <span className="completion-receipt" role="status" aria-atomic="true">
           {busy ? 'Saving…' : receipt?.text}
         </span>
         {receipt?.auditId && (
-          <Button variant="link" disabled={writeLocked} onClick={state.undo}>
+          <Button variant="link" disabled={writeLocked || feedback?.dirty} onClick={state.undo}>
             Undo
           </Button>
         )}
       </div>
       <div className="completion-actions">
         {command && (
-          <Button aria-busy={busy} disabled={writeLocked} onClick={state.complete}>
-            {busy ? (
-              <LoaderCircle className="spin" aria-hidden="true" />
-            ) : (
-              <Check aria-hidden="true" />
-            )}
+          <Button
+            variant={state.preferQuick ? 'default' : 'outline'}
+            aria-busy={busy}
+            disabled={writeLocked}
+            onClick={state.complete}
+          >
+            {busy && <LoaderCircle className="spin" aria-hidden="true" />}
             Complete as planned
           </Button>
         )}
-        <Button
-          variant={command ? 'ghost' : completed ? 'outline' : 'default'}
-          ref={logButton}
-          disabled={draftLocked}
-          onClick={() => {
-            state.startLog();
-            onLog();
-          }}
-        >
-          {!command && <PenLine aria-hidden="true" />}
-          {completed ? 'Edit completion' : 'Log workout'}
-        </Button>
+        {strength && feedback?.actions && (
+          <Button variant="outline" onClick={onFeedback}>
+            {feedback.dirty ? 'Resume feedback' : 'Feedback'}
+          </Button>
+        )}
+        {(!linked || strength) && (
+          <Button
+            variant={logSecondary ? 'outline' : 'default'}
+            ref={logButton}
+            disabled={draftLocked || feedback?.busy}
+            onClick={() => {
+              state.startLog();
+              onLog();
+            }}
+          >
+            {!logSecondary && !completed && <PenLine aria-hidden="true" />}
+            {completed
+              ? strength && feedback?.actions
+                ? 'Edit log'
+                : 'Edit completion'
+              : 'Log workout'}
+          </Button>
+        )}
+        {!strength && feedback?.actions}
       </div>
     </div>
   );

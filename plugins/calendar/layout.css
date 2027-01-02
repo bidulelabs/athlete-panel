@@ -174,7 +174,7 @@
 
 @media (min-width: 1536px) {
   .calendar-workspace .calendar-layout:not(.no-inspector) {
-    grid-template-columns: minmax(0, 1fr) 296px;
+    grid-template-columns: minmax(0, 1fr) clamp(336px, 24vw, 436px);
   }
   .calendar-workspace .inspector {
     --calendar-focus-offset: 0px;
@@ -344,4 +344,8 @@
   .offline-calendar-banner details[open] {
     flex-basis: 100%;
   }
+}
+.calendar-workspace:has(+ .activity-view),
+.calendar-workspace:has(> .activity-view) {
+  margin-inline-end: clamp(360px, 25vw, 430px);
 }

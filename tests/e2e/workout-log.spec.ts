@@ -1,3 +1,4 @@
+import { expandExercise } from './record-details';
 import { startPairing } from './pair-agent';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { addDays } from '../../plugins/training/dates';
@@ -297,8 +298,9 @@ for (const theme of ['light', 'dark']) {
           .getByRole('button', { name: new RegExp(title) })
           .first()
           .click();
-        await page.getByRole('button', { name: 'Edit completion', exact: true }).click();
+        await page.getByRole('button', { name: 'Edit log', exact: true }).click();
         const edit = page.getByRole('dialog', { name: 'Log completion' });
+        await expandExercise(edit, /Split squat/);
         const squat = edit.getByRole('group', { name: 'Split squat' });
         if (withFile) await expect(edit.getByText(photo, { exact: true })).toBeVisible();
         await expect(squat).toContainText('3 sets · 10 per side');
@@ -306,6 +308,8 @@ for (const theme of ['light', 'dark']) {
         await expect(squat.getByLabel('Reps counted per side')).toBeChecked({
           checked: !weightsOnly,
         });
+        await edit.getByRole('button', { name: 'Review log' }).click();
+        if (imported) await edit.locator('.completion-measurements summary').click();
         await expect(edit.getByLabel('Actual duration · minutes')).toHaveValue('35');
         if (imported)
           await expect(edit.getByLabel('Actual duration · minutes')).toHaveAttribute(
@@ -313,11 +317,12 @@ for (const theme of ['light', 'dark']) {
             '',
           );
         expect(await edit.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+        await edit.getByRole('button', { name: 'Back to sets' }).click();
         await squat.scrollIntoViewIfNeeded();
 
         if (planMoved) {
           await squat.getByLabel('Reps per set').fill('');
-          await edit.getByRole('button', { name: 'Save completion' }).click();
+          await edit.getByRole('button', { name: 'Review log' }).click();
           await expect(edit.getByRole('alert')).toContainText(
             'Enter reps per set for Split squat when counting per side.',
           );

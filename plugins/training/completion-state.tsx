@@ -35,6 +35,8 @@ export function FeedbackSummary({ feedback }: { feedback: WorkoutFeedback }) {
 export function completionDuration(seconds: number | null | undefined) {
   if (seconds != null && seconds > 0 && seconds < 60)
     return seconds < 1 ? '<1s' : `${Math.round(seconds)}s`;
+  if (seconds != null && seconds >= 60 && seconds % 60 && Number.isInteger(seconds))
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
   return duration(seconds);
 }
 

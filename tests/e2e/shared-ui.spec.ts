@@ -1,3 +1,4 @@
+import { openRecordActions } from './record-details';
 import { test, expect } from '@playwright/test';
 
 const password = process.env.E2E_PASSWORD;
@@ -68,6 +69,7 @@ test('shared controls and all app pages retain usable themes, navigation and key
   await page.goto('/calendar');
   const trigger = page.locator('.calendar-session').first();
   await trigger.click();
+  await openRecordActions(page);
   await page.getByRole('button', { name: 'Delete workout', exact: true }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Confirm change' });
   await expect(confirm).toBeVisible();
@@ -75,6 +77,8 @@ test('shared controls and all app pages retain usable themes, navigation and key
   await page.keyboard.press('Escape');
   await expect(confirm).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete workout', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'More actions' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('complementary', { name: 'Workout details' })).not.toBeVisible();
   await expect(trigger).toBeFocused();

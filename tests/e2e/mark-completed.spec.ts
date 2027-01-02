@@ -1,3 +1,4 @@
+import { openRecordActions, done } from './record-details';
 import { openPlanHistory } from './plan-picker';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Workout } from '@athlete-panel/contracts';
@@ -81,8 +82,9 @@ async function completeOnce(
   page: Page,
   run: Awaited<ReturnType<typeof createWorkout>>,
   isMobile: boolean,
+  inspectActions: boolean,
 ) {
-  const { card, quick, log, receipt, inspector } = run;
+  const { card, quick, log, receipt } = run;
   let writes = 0;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -99,8 +101,14 @@ async function completeOnce(
     await expect(receipt).toHaveText('Saving…');
     await expect(quick).toBeDisabled();
     await expect(log).toBeDisabled();
-    await expect(inspector.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
     await page.keyboard.press('Enter');
+    if (inspectActions) {
+      const actions = await openRecordActions(page);
+      await expect(
+        actions.getByRole('button', { name: 'Edit workout', exact: true }),
+      ).toBeDisabled();
+      await done(actions);
+    }
     await expect(card).toHaveAttribute('data-status', 'planned');
   } finally {
     release();
@@ -150,11 +158,16 @@ for (const theme of ['light', 'dark']) {
         await expect(action).toBeInViewport({ ratio: 1 });
         expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
-      await completeOnce(page, run, isMobile);
-      const clear = inspector.getByRole('button', { name: 'Clear completion' });
-      await expect(clear).toHaveCount(0);
+      const inspectActions = theme === 'dark';
+      await completeOnce(page, run, isMobile, inspectActions);
+      const clear = page.getByRole('button', { name: 'Clear completion' });
       await expect(quick).toHaveCount(0);
-      await expect(edit).toBeFocused();
+      await expect(
+        inspectActions ? inspector.getByRole('button', { name: 'More actions' }) : edit,
+      ).toBeFocused();
+      const actions = await openRecordActions(page);
+      await expect(clear).toHaveCount(0);
+      await done(actions);
       await expect(card.locator('.workout-status')).toHaveText('Completed');
       await expect(card).toContainText('Logged manually');
       await expect(optional.card).toHaveAttribute('data-status', 'planned');
@@ -183,13 +196,17 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByLabel('Reason for partial completion').fill('Cut the last hill short.');
       await save.click();
       await expect(receipt).toHaveText('Saved · Partial · 31m · Manual');
+      await openRecordActions(page);
       await expect(clear).toHaveCount(0);
+      await done(actions);
       await expect(card).toHaveAttribute('data-status', 'partial');
       await edit.click();
       await duration.fill('34');
       await save.click();
       await expect(receipt).toHaveText('Saved · Partial · 34m · Manual');
+      await openRecordActions(page);
       await expect(clear).toBeEnabled();
+      await done(actions);
       await run.undo();
       await expect(card).toContainText('31m');
       await expect(edit).toBeEnabled();

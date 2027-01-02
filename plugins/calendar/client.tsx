@@ -345,7 +345,11 @@ function OnlineCalendar({
   );
   const [detail, setDetail] = useState<(CardSelection & { originDate?: string }) | null>(null);
   const nights = useMemo(() => sleepNights(data.health), [data.health]);
-  const { selected, onDraftChange } = useInspectedWorkout(data.workouts, selectedId, setSelectedId);
+  const { selected, onDraftChange, select } = useInspectedWorkout(
+    data.workouts,
+    selectedId,
+    setSelectedId,
+  );
   const weeks = useMemo(
     () =>
       [0, 1, 2].map((week) => {
@@ -429,7 +433,7 @@ function OnlineCalendar({
               }
               onSession={(session) => {
                 if (session.kind === 'activity') setDetail({ kind: 'activity', id: session.id });
-                else setSelectedId(session.id);
+                else void select(session.id);
               }}
             />
           );
@@ -451,7 +455,7 @@ function OnlineCalendar({
               nights={nights}
               selectedId={selectedId}
               drag={drag}
-              onWorkout={setSelectedId}
+              onWorkout={select}
               onCard={(card) => setDetail({ ...card, originDate: date })}
               onQuickAdd={setQuickAddDate}
             >
@@ -488,7 +492,7 @@ function OnlineCalendar({
           }}
           onOpenWorkout={(id) => {
             setDetail(null);
-            setSelectedId(id);
+            void select(id);
           }}
         />
       )}

@@ -112,10 +112,12 @@ test('Activities blocks editing the old activity while its read reloads after a 
     await upload({ allenamenti: [watch] });
     await page.goto('/activities');
     await page.getByRole('button', { name: 'View Hiking', exact: true }).click();
-    await page
+    const more = page
       .getByRole('dialog', { name: 'Hiking', exact: true })
-      .getByRole('button', { name: 'Edit sport' })
-      .click();
+      .getByRole('button', { name: 'More actions' });
+    await more.click();
+    const actions = page.getByRole('dialog', { name: 'More actions' });
+    await actions.getByRole('button', { name: 'Correct sport' }).click();
     const editor = page.getByRole('dialog', { name: 'Edit sport' });
     await editor
       .getByRole('combobox', { name: 'Sport group', exact: true })
@@ -125,11 +127,12 @@ test('Activities blocks editing the old activity while its read reloads after a 
       .selectOption('backcountry_skiing');
     failActivitiesRead = true;
     await editor.getByRole('button', { name: 'Save sport' }).click();
-    await expect(
-      page
-        .getByRole('dialog', { name: 'Hiking', exact: true })
-        .getByRole('button', { name: 'Edit sport' }),
-    ).toBeDisabled();
+    await expect(editor).toBeHidden();
+    await expect(actions).toBeHidden();
+    // The old record is still visible while the refreshed date range is pending.
+    await more.click();
+    await expect(actions.getByRole('button', { name: 'Correct sport' })).toBeDisabled();
+    await expect(actions.getByRole('button', { name: 'Link a workout' })).toBeDisabled();
     releaseActivitiesRead();
     await expect(
       page.getByText('Unable to load activities for these dates. Try again.'),
@@ -139,6 +142,7 @@ test('Activities blocks editing the old activity while its read reloads after a 
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Ski touring', exact: true })).toBeVisible();
   } finally {
+    releaseActivitiesRead();
     await upload({ eliminati: [watch.uuid] });
   }
 });

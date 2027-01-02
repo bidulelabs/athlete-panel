@@ -234,9 +234,7 @@ export function CreateFromRecording({
     );
 
   if (!canLinkSport(activity, activity)) return null;
-  const close = () => {
-    if (!action.busy) setOpen(false);
-  };
+  const close = () => setOpen(false);
   return (
     <>
       <DetailRow
@@ -250,6 +248,7 @@ export function CreateFromRecording({
           title="Create from recording"
           subtitle={activity.title}
           close={close}
+          blockDismiss={action.busy}
           actions={
             <>
               <Button variant="outline" disabled={action.busy} onClick={close}>
@@ -311,9 +310,7 @@ export function LinkWorkoutDialog({
       open
       onClose={onClose}
       className="workout-link-dialog record-page"
-      back={() => {
-        if (!action.busy) onClose();
-      }}
+      back={onClose}
       blockDismiss={action.busy}
       focusHeading
       title={workoutId ? 'Review link' : 'Link workout'}
@@ -370,6 +367,7 @@ export function LinkWorkoutDialog({
               <Field label="Workout">
                 <NativeSelect
                   required
+                  disabled={action.busy}
                   value={selected}
                   onChange={(event) => setSelected(event.target.value)}
                 >
@@ -448,7 +446,7 @@ export function LinkWorkoutDialog({
         )}
         <ErrorMessage error={action.error} />
         <div className="dialog-actions">
-          <Button variant="outline" type="button" onClick={onClose}>
+          <Button variant="outline" type="button" onClick={onClose} disabled={action.busy}>
             {workoutId ? 'Keep unlinked' : 'Cancel'}
           </Button>
           <Button type="submit" disabled={disconnected || action.busy || !candidate}>

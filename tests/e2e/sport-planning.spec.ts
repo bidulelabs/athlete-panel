@@ -1,5 +1,6 @@
 import {
   openMeasurements,
+  saveLink,
   openRecordActions,
   editWorkout,
   expandExercise,
@@ -128,13 +129,18 @@ for (const theme of ['dark', 'light'] as const) {
     );
     await expect(inspector).toContainText('Turned around safely.');
     const actions = await openRecordActions(page);
-    await actions.getByRole('button', { name: 'Link an activity', exact: true }).click();
+    const trigger = actions.getByRole('button', { name: 'Link an activity', exact: true });
+    await trigger.click();
     const link = page.getByRole('dialog', { name: 'Link an activity', exact: true });
+    await link.getByRole('button', { name: 'Cancel' }).click();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
     await expect(link.getByRole('combobox')).toContainText('Mountain record');
     await expect(link.getByRole('combobox')).not.toContainText('Hiking record');
     await link.getByRole('combobox').selectOption(calendarId(503));
-    await link.getByRole('button', { name: 'Link an activity', exact: true }).click();
-    await expect(link).not.toBeVisible();
+    await saveLink(page, link, 'Link an activity');
+    await expect(actions).toBeHidden();
+    await expect(inspector.getByRole('button', { name: 'More actions' })).toBeFocused();
     await expect(inspector.getByText('Partial', { exact: true })).toBeVisible();
     await expect(inspector.getByRole('heading', { name: 'Course analysis' })).toHaveCount(0);
     await expect(inspector).toContainText('Turned around safely.');

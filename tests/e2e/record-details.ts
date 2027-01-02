@@ -7,6 +7,33 @@ export async function openRecordActions(page: Page) {
   return actions;
 }
 
+// Hold the write so a fast local response cannot hide a dismissal or selection race.
+export async function saveLink(page: Page, dialog: Locator, label: string) {
+  const path = '**/api/plugins/training/mutate';
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    path,
+    async (route) => {
+      await held;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  try {
+    const sent = page.waitForRequest(path);
+    await dialog.getByRole('button', { name: label, exact: true }).click();
+    await sent;
+    await page.keyboard.press('Escape');
+    await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    if (label !== 'Create & link') await expect(dialog.getByRole('combobox')).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(dialog).toBeHidden();
+}
+
 export async function editWorkout(page: Page) {
   const actions = await openRecordActions(page);
   await actions.getByRole('button', { name: 'Edit workout', exact: true }).click();

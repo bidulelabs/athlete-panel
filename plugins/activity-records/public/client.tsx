@@ -218,6 +218,7 @@ export function ImportedActivityDetails({
               { action: 'workout.unlink', id: unpair.id, expectedRevision: unpair.revision },
             ])
           }
+          onUnlinked={() => closeActionsRef.current?.()}
           onClose={() => review(undefined)}
           restoreFocus={() => button.current?.focus({ preventScroll: true })}
         />

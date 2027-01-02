@@ -2033,10 +2033,16 @@ export function WorkoutInspector({
               },
             ])
           }
+          onUnlinked={() => closeActionsRef.current?.()}
           onClose={() => setUnlinkReview(null)}
-          restoreFocus={() =>
-            (unlinkButton.current ?? logging.logButton.current)?.focus({ preventScroll: true })
-          }
+          restoreFocus={() => {
+            if (unlinkButton.current) unlinkButton.current.focus({ preventScroll: true });
+            // A successful unlink also dismisses More actions. Let both focus scopes release.
+            else
+              requestAnimationFrame(() =>
+                logging.logButton.current?.focus({ preventScroll: true }),
+              );
+          }}
         />
       )}
       {editor === 'workout' && (
@@ -2076,16 +2082,24 @@ export function WorkoutInspector({
           }}
         />
       )}
-      {linking && <LinkActivityDialog workout={workout} onClose={() => setLinking(false)} />}
+      {linking && (
+        <LinkActivityDialog
+          workout={workout}
+          onLinked={() => closeActionsRef.current?.()}
+          onClose={() => setLinking(false)}
+        />
+      )}
     </>
   );
 }
 
 export function LinkActivityDialog({
   workout: initialWorkout,
+  onLinked,
   onClose,
 }: {
   workout: Workout;
+  onLinked?: () => void;
   onClose: () => void;
 }) {
   const { data, envelope, request, disconnected } = useWorkspace();
@@ -2110,6 +2124,7 @@ export function LinkActivityDialog({
     <Modal
       open
       className="workout-link-dialog"
+      blockDismiss={action.busy}
       onClose={onClose}
       title="Link an activity"
       description={`Choose the imported activity for ${workout.title}.`}
@@ -2133,7 +2148,10 @@ export function LinkActivityDialog({
                 ],
                 linkKey,
               ),
-            onClose,
+            () => {
+              onLinked?.();
+              onClose();
+            },
           );
         }}
       >
@@ -2142,6 +2160,7 @@ export function LinkActivityDialog({
             <Field label="Imported activity">
               <NativeSelect
                 required
+                disabled={action.busy}
                 value={selected}
                 onChange={(event) => setSelected(event.target.value)}
               >
@@ -2198,7 +2217,13 @@ export function LinkActivityDialog({
         )}
         <ErrorMessage error={action.error} />
         <div className="dialog-actions">
-          <Button variant="outline" type="button" className="button" onClick={onClose}>
+          <Button
+            variant="outline"
+            type="button"
+            className="button"
+            disabled={action.busy}
+            onClick={onClose}
+          >
             Cancel
           </Button>
           <Button type="submit" disabled={disconnected || action.busy || !chosen}>

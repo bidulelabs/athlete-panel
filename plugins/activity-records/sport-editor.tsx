@@ -121,9 +121,8 @@ function SportEditor({
     <Modal
       open
       className="activity-sport-editor"
-      onClose={() => {
-        if (!action.busy) onClose();
-      }}
+      blockDismiss={action.busy}
+      onClose={onClose}
       title="Edit sport"
       description={`Recorded as ${recordedLabel(reviewed)} by ${activityProviderLabel(reviewed.provider)}. This change applies to this activity in Athlete Panel.`}
     >

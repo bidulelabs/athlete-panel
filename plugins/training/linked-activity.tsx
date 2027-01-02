@@ -35,6 +35,7 @@ export function UnlinkActivityDialog({
   automatic,
   exerciseResultsText,
   unlink,
+  onUnlinked,
   onClose,
   restoreFocus,
 }: {
@@ -42,6 +43,7 @@ export function UnlinkActivityDialog({
   automatic: boolean;
   exerciseResultsText: string;
   unlink: () => Promise<unknown>;
+  onUnlinked: () => void;
   onClose: () => void;
   restoreFocus: () => void;
 }) {
@@ -89,7 +91,12 @@ export function UnlinkActivityDialog({
           <Button
             variant="danger"
             disabled={action.busy}
-            onClick={() => action.run(unlink, onClose)}
+            onClick={() =>
+              action.run(unlink, () => {
+                onUnlinked();
+                onClose();
+              })
+            }
           >
             <Unlink size={16} /> {action.busy ? 'Unlinking…' : 'Unlink activity'}
           </Button>

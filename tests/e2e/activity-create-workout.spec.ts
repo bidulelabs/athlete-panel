@@ -3,6 +3,7 @@ import type { WorkspaceState } from '@athlete-panel/contracts';
 import { expect, test, type Page } from '@playwright/test';
 import { appleBatch, appleWorkout } from '../fixtures/apple-health';
 import { ownerCommand, signIn } from './race-helpers';
+import { openRecordActions, saveLink } from './record-details';
 import { chooseHistoryDate } from './history-picker';
 
 const randomDate = () =>
@@ -232,8 +233,11 @@ test('Activities opens the link window and creates a workout from the activity',
     const linking = page.getByRole('dialog', { name: 'Link workout', exact: true });
     await expect(linking.getByText('No compatible unlinked workouts')).toBeVisible();
     await linking.getByRole('button', { name: 'Create from recording' }).click();
-    await page.getByRole('button', { name: 'Create & link' }).click();
-    await expect(page.getByRole('dialog', { name: 'Create from recording' })).toHaveCount(0);
+    await saveLink(
+      page,
+      page.getByRole('dialog', { name: 'Create from recording' }),
+      'Create & link',
+    );
     await expect(linking).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
     await expect(details.getByRole('link', { name: 'Linked to Hiking' })).toBeVisible();
@@ -300,12 +304,19 @@ test('Activities links to a workout and lists the same-day workout first', async
     await expect(options.nth(1)).toHaveText(/^Same day · .* · Hike the same day/);
     await expect(options.nth(2)).toHaveText(/^(?!Same day).* · Hike a year earlier/);
     await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(sameDayId);
-    await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
-    await expect(linking).toHaveCount(0);
+    await saveLink(page, linking, 'Link workout');
     await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
     await expect(details.getByRole('link', { name: 'Linked to Hike the same day' })).toBeVisible();
     expect((await readWorkout(sameDayId, date))!.completion.activityId).toEqual(expect.any(String));
     expect((await readWorkout(earlierId, yearEarlier))!.completion).toBeNull();
+
+    const actions = await openRecordActions(page);
+    await actions.getByRole('button', { name: 'Unlink activity' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Unlink activity' }).click();
+    await expect(actions).toBeHidden();
+    await expect(details.getByText('Unlinked', { exact: true })).toBeVisible();
+    await expect(details.getByRole('button', { name: 'More actions' })).toBeFocused();
+    expect((await readWorkout(sameDayId, date))!.completion).toBeNull();
   } finally {
     await upload({ eliminati: [watch.uuid] });
     for (const [id, day] of [

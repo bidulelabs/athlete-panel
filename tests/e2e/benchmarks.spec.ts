@@ -39,7 +39,8 @@ for (const theme of ['light', 'dark']) {
       await page.goto('/calendar?date=' + date + '&workout=' + id);
       const dialog = page.getByRole('dialog', { name: 'Edit workout' });
       const inspector = page.locator('.inspector');
-      await inspector.getByRole('button', { name: 'More actions' }).press('Enter');
+      const more = inspector.getByRole('button', { name: 'More actions' });
+      await more.press('Enter');
       const actions = page.getByRole('dialog', { name: 'More actions' });
       await expect(actions.locator('.benchmark-history')).toHaveCount(0);
       await actions.getByRole('button', { name: 'Edit workout', exact: true }).press('Enter');
@@ -54,6 +55,9 @@ for (const theme of ['light', 'dark']) {
       await expect(dialog.getByRole('combobox', { name: 'Effort duration' })).toHaveValue('1200');
       await dialog.getByRole('button', { name: 'Save workout' }).press('Enter');
       await expect(dialog).toBeHidden();
+      await expect(actions).toBeHidden();
+      await expect(more).toBeFocused();
+      await page.keyboard.press('Enter');
       const history = actions.locator('.benchmark-history');
       await expect(history).toContainText('No eligible result yet');
       await history.locator('summary').press('Enter');

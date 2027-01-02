@@ -307,7 +307,6 @@ export function WorkoutReviewPanel({
     >
       <RecordHeader
         closeActionsRef={closeActionsRef}
-        key={recorded?.activityId ?? 'unlinked'}
         sport={workout.sport}
         label={rest ? 'Rest' : workout.sport}
         date={date}

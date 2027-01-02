@@ -1681,6 +1681,11 @@ export function WorkoutInspector({
   const completion = workout.completion;
   const linkedProvider = completion && completion.source !== 'manual' ? completion.source : null;
   const activityId = completion?.activityId;
+  // A ride-source extension can replace the linked recording outside LinkActivityDialog.
+  // Dismiss actions for the previous source without remounting the header's focus target.
+  useEffect(() => {
+    if (activityId) closeActionsRef.current?.();
+  }, [activityId]);
   const automatic = completion?.linkMethod === 'automatic';
   const ActivityDialog = useContext(WorkoutActivityDialogContext);
   const linkedActivity = activityId

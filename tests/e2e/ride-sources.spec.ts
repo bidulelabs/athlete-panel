@@ -94,6 +94,8 @@ for (const theme of ['light', 'dark']) {
     await expect(dialog.getByText('Counted once')).toBeVisible();
     await dialog.getByRole('button', { name: 'Unlink Trainer' }).click();
     await expect(dialog).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'More actions' })).toBeFocused();
     await expect(page.getByRole('button', { name: /Garmin Linked/ })).toBeVisible();
   });
 }

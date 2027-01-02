@@ -1,3 +1,4 @@
+import { expandExercise } from './record-details';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import type { Workout } from '@athlete-panel/contracts';
@@ -27,6 +28,8 @@ async function createStrengthWorkout(page: Page, baseURL: string) {
     },
   });
   return {
+    id,
+    date,
     address: `/calendar?date=${date}&workout=${id}`,
     read,
     async cleanup() {
@@ -50,11 +53,14 @@ function loggingControls(page: Page) {
   const sheet = page.getByRole('complementary', { name: 'Workout details' });
   const steps = sheet.getByRole('region', { name: 'Strength prescription' });
   const log = sheet.getByRole('button', { name: 'Log workout', exact: true });
-  const edit = sheet.getByRole('button', { name: 'Edit completion', exact: true });
+  const edit = sheet.getByRole('button', { name: /^Edit (log|completion)$/ });
   const receipt = sheet.getByRole('status');
   const dialog = page.getByRole('dialog', { name: 'Log completion' });
   const save = dialog.getByRole('button', { name: 'Save completion' });
-  const status = (name: string) => dialog.getByRole('radio', { name, exact: true });
+  const status = (name: string) =>
+    dialog.getByLabel('Completion status').selectOption({ label: name });
+  const review = () => dialog.getByRole('button', { name: 'Review log' }).click();
+  const back = () => dialog.getByRole('button', { name: 'Back to sets' }).click();
   const squat = dialog.getByRole('group', { name: 'Bulgarian split squat' });
   const perSide = squat.getByRole('checkbox');
   const duration = dialog.getByLabel('Actual duration · minutes');
@@ -71,6 +77,8 @@ function loggingControls(page: Page) {
     dialog,
     save,
     status,
+    review,
+    back,
     perSide,
     duration,
     reps,
@@ -184,40 +192,118 @@ test('WD-06: sub-minute saves show seconds in the receipt and recorded results',
     await page.goto(address);
     const { log, duration, save, receipt, sheet } = loggingControls(page);
     await log.click();
+    await loggingControls(page).review();
     await duration.fill('0.25');
     await save.click();
     await expect(receipt).toHaveText('Saved · Completed · 15s · Manual');
     expect((await read()).completion?.durationSeconds).toBe(15);
     await page.reload();
-    await expect(sheet.getByRole('definition').filter({ hasText: /^15s$/ })).toBeVisible();
+    await expect(sheet.getByRole('definition').filter({ hasText: /^0:15$/ })).toBeVisible();
     await expect(receipt).toBeEmpty();
   } finally {
     await cleanup();
   }
 });
 
+test('strength feedback survives a closed dialog offline and stays open while saving', async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  await signIn(page, info.project.name === 'desktop' ? 'dark' : 'light');
+  const { address, id, date, read, cleanup } = await createStrengthWorkout(page, baseURL!);
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await ownerCommand(page, baseURL!, {
+      action: 'workout.complete',
+      id,
+      expectedRevision: 1,
+      values: { status: 'completed', performedDate: date, durationSeconds: 2400 },
+    });
+    await page.goto(address);
+    const { sheet } = loggingControls(page);
+    const feedback = page.getByRole('dialog', { name: 'Feedback', exact: true });
+    const note = feedback.getByLabel(/Personal note/);
+    const effort = feedback.getByRole('button', { name: 'Effort 6 of 10' });
+    const back = feedback.getByRole('button', { name: 'Back to workout' });
+    const save = feedback.getByRole('button', { name: 'Save feedback' });
+    await sheet.getByRole('button', { name: 'Feedback', exact: true }).click();
+    await effort.click();
+    await note.fill('Steady last set');
+    await back.click();
+    const resume = sheet.getByRole('button', { name: 'Resume feedback' });
+    await expect(resume).toBeVisible();
+    await context.setOffline(true);
+    await resume.click();
+    await expect(feedback.getByRole('status')).toContainText('Reconnect to save this draft.');
+    await expect(save).toBeDisabled();
+    await back.click();
+    await context.setOffline(false);
+    await resume.click();
+    await expect(note).toHaveValue('Steady last set');
+    await expect(effort).toHaveAttribute('aria-pressed', 'true');
+    const route = '**/api/plugins/training/mutate';
+    await page.route(route, async (intercept) => {
+      await hold;
+      await intercept.continue();
+    });
+    const sent = page.waitForRequest(route);
+    await save.click();
+    await sent;
+    await page.keyboard.press('Escape');
+    await expect(back).toBeDisabled();
+    await expect(feedback.getByRole('button', { name: 'Back', exact: true })).toBeDisabled();
+    await expect(feedback.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
+    release();
+    await expect(feedback).toBeHidden();
+    await expect(resume).toBeHidden();
+    await expect(sheet).toContainText('Steady last set');
+    expect((await read()).completion).toMatchObject({ notes: 'Steady last set', rpe: 6 });
+  } finally {
+    release();
+    await context.setOffline(false);
+    await cleanup();
+  }
+});
+
 async function checkDraft(page: Page) {
   const { status, duration, dialog, weight, squat, reps, reason, perSide } = loggingControls(page);
-  await status('Partial').click();
+  const { review, back } = loggingControls(page);
+  await expandExercise(dialog, /Bulgarian split squat/);
+  const together = squat.getByText('Enter multiple sets together');
+  if (!(await reps.isVisible())) await together.click();
+  const sets = [
+    [weight, '16'],
+    [squat.getByLabel('Equipment used'), 'Dumbbells'],
+    [reps, '8, 8, 6'],
+  ] as const;
+  for (const [field, text] of sets) await field.fill(text);
+  await perSide.check();
+  await review();
+  await status('Partial');
+  await dialog.getByText('Distance & elevation', { exact: true }).click();
   const draft = [
     [duration, '31'],
     [dialog.getByLabel('Actual distance · km'), '0'],
     [dialog.getByLabel('Actual elevation gain · m'), '10'],
-    [dialog.getByLabel(/Perceived effort/), '6'],
-    [weight, '16'],
-    [squat.getByLabel('Equipment used'), 'Dumbbells'],
-    [reps, '8, 8, 6'],
     [reason, 'Left before the last exercise.'],
     [dialog.getByLabel('Completion notes'), 'Keep this note.'],
   ] as const;
   for (const [field, text] of draft) await field.fill(text);
-  await perSide.check();
-  await status('Skipped').click();
+  const effort = dialog.getByRole('button', { name: 'Effort 6 of 10' });
+  await effort.click();
+  await status('Skipped');
   await expect(duration).toBeHidden();
-  await status('Partial').click();
+  await status('Partial');
   await page.keyboard.press('Escape');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
   for (const [field, text] of draft) await expect(field).toHaveValue(text);
+  await expect(effort).toHaveAttribute('aria-pressed', 'true');
+  await back();
+  for (const [field, text] of sets) await expect(field).toHaveValue(text);
   await expect(perSide).toBeChecked();
 }
 
@@ -251,20 +337,33 @@ test('WD-02/03/05/06: log a strength draft from the last exercise, edit it, then
     await expect(steps).toContainText('0 kg added');
     await expect(steps).not.toContainText('Weight used');
 
-    await sheet.getByRole('button', { name: 'Delete workout' }).scrollIntoViewIfNeeded();
+    const { review, back } = loggingControls(page);
+    await steps.locator('.movement-button').last().scrollIntoViewIfNeeded();
     const position = await page.evaluate(() => scrollY);
     await expect(log).toBeInViewport({ ratio: 1 });
     if (mobile) await log.tap();
     else await log.click();
     await checkDraft(page);
     await reps.fill('8, bad');
-    await save.click();
+    await review();
     await expect(dialog.getByRole('alert')).toContainText('Enter one rep count');
-    await expect(duration).toHaveValue('31');
+
     await expect(page.locator('.completion-receipt')).toBeEmpty();
+    let writes = 0;
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/plugins/training/mutate')) writes++;
+    });
     await reps.fill('8, 8, 6');
+    await reps.press('Enter');
+    await expect(reps).toBeEditable();
+    expect((await read()).completion).toBeFalsy();
+    expect(writes).toBe(0);
+    await review();
+    await expect(duration).toHaveValue('31');
+    expect(writes).toBe(0);
     await save.click();
     await expect(receipt).toContainText('Saved · Partial · 31m · Manual');
+    expect(writes).toBe(1);
     await expect(receipt).toBeInViewport({ ratio: 1 });
     await expect(edit).toBeFocused();
     await expect(steps).toContainText('8, 8, 6 reps per side');
@@ -272,6 +371,7 @@ test('WD-02/03/05/06: log a strength draft from the last exercise, edit it, then
 
     expect(await page.evaluate(() => scrollY)).toBeCloseTo(position, 0);
     await page.reload();
+    await expandExercise(sheet, /Bulgarian split squat/);
     await expect(steps).toContainText('16 kg · Dumbbells');
     await expect(receipt).toBeEmpty();
     await edit.click();
@@ -284,20 +384,26 @@ test('WD-02/03/05/06: log a strength draft from the last exercise, edit it, then
     await page.keyboard.press('Escape');
     await expect(edit).toBeFocused();
     await edit.click();
+    await review();
     await duration.fill('34');
+    await back();
     await weight.fill('18');
     await reps.fill('9, 8, ?');
-    await status('Skipped').click();
-    await status('Completed').click();
+    await review();
+    await status('Skipped');
+    await status('Completed');
     await expect(duration).toHaveValue('34');
+    await back();
     await expect(weight).toHaveValue('18');
     await expect(reps).toHaveValue('9, 8, ?');
+    await review();
     await save.click();
     await expect(receipt).toContainText('Saved · Completed · 34m');
     await expect(steps).toContainText('9, 8, ? reps per side');
     await edit.click();
+    await review();
     await duration.fill('-5');
-    await status('Skipped').click();
+    await status('Skipped');
     await save.click();
     await expect(receipt).toHaveText('Saved · Skipped · Manual');
     const saved = await read();
@@ -344,6 +450,8 @@ for (const theme of ['light', 'dark'])
       await page.goto(workout.address);
       const { log, dialog, save, sheet, edit } = loggingControls(page);
       await log.click();
+      await loggingControls(page).review();
+      await dialog.getByText('Feeling, discomfort & limitations').click();
       await expect(dialog.getByRole('group', { name: 'What limited you?' })).toHaveCount(0);
       await dialog.getByRole('button', { name: 'As expected', exact: true }).click();
       await dialog.getByRole('button', { name: 'Mild', exact: true }).click();
@@ -356,6 +464,7 @@ for (const theme of ['light', 'dark'])
         injuryId: id,
       });
       await edit.click();
+      await loggingControls(page).review();
       await dialog.getByRole('button', { name: 'Hard', exact: true }).click();
       const factors = dialog.getByRole('group', { name: 'What limited you?' });
       const choice = (name: string) => factors.getByRole('button', { name, exact: true });

@@ -1,3 +1,4 @@
+import { openMeasurements, done } from './record-details';
 import { isPluginWrite } from '../support/plugin-write';
 import { firstCalendarWeek, goToCalendarDate } from './calendar-picker';
 import { randomUUID } from 'node:crypto';
@@ -169,14 +170,15 @@ test('activity details preserve recorded dates, units and links without navigati
   const { fixture, mutations } = await preview(page);
   await page.getByRole('button', { name: 'Open activity River path run', exact: true }).click();
   await expect(page).toHaveURL(/\/calendar$/);
-  await expect(dialog(page).getByText('Running · Sunday, 6 January 2030')).toBeVisible();
+  await expect(dialog(page).locator('.record-id')).toContainText('Running');
+  await expect(dialog(page).locator('.record-id')).toContainText('Sun, 6 Jan 2030');
+  const measurements = await openMeasurements(page);
   await expect(metric(page, 'Distance')).toContainText('8.0 km');
   await expect(metric(page, 'Average pace')).toContainText('5:38/km');
   await expect(metric(page, 'Elevation gain')).toContainText('0 m');
   await expect(metric(page, 'Elevation loss')).toContainText('87 m');
-  await expect(metric(page, 'Average heart rate')).toContainText('—');
+  await expect(metric(page, 'Average heart rate')).toContainText('Not recorded');
   await expect(metric(page, 'Peak heart rate')).toContainText('156 bpm');
-  await expect(metric(page, 'Local start time')).toContainText('6 Jan 2030, 00:30');
   const zones = dialog(page).getByRole('region', { name: 'Heart-rate zones' });
   await expect(zones.getByText('Garmin zones · Share of recorded zone time')).toBeVisible();
   await expect(metric(page, 'Zone 2')).toContainText('16m');
@@ -184,9 +186,15 @@ test('activity details preserve recorded dates, units and links without navigati
   await expect(metric(page, 'Zone 5')).toContainText('0s');
   await expect(metric(page, 'Normalized power')).toContainText('266 W');
   await expect(dialog(page).getByText('Start time (UTC)', { exact: true })).toBeHidden();
-  await dialog(page).getByText('More details', { exact: true }).click();
+  await done(measurements);
+  await dialog(page)
+    .getByRole('button', { name: /Garmin.*Read-only/ })
+    .click();
+  await expect(metric(page, 'Local start time')).toContainText('6 Jan 2030, 00:30');
   await expect(dialog(page).getByText('5 Jan 2030, 23:30 UTC', { exact: true })).toBeVisible();
-  await close(page);
+  await done(page.getByRole('dialog', { name: 'Source & time' }));
+  await dialog(page).getByRole('button', { name: 'Close dialog' }).click();
+  await expect(dialog(page)).not.toBeVisible();
   fixture.profile!.units = 'imperial';
   await page.reload();
   await goToCalendarDate(page, '2030-01-06');
@@ -194,16 +202,22 @@ test('activity details preserve recorded dates, units and links without navigati
     page.getByRole('button', { name: 'Open activity River path run', exact: true }),
   ).toContainText('5.0 mi');
   await page.getByRole('button', { name: 'Open activity Mobility session', exact: true }).click();
+  await openMeasurements(page);
   await expect(metric(page, 'Duration')).toContainText('0m');
-  await expect(metric(page, 'Distance')).toContainText('—');
+  await expect(metric(page, 'Distance')).toContainText('Not recorded');
   await expect(dialog(page).getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(0);
-  await close(page);
+  await done(measurements);
+  await dialog(page).getByRole('button', { name: 'Close dialog' }).click();
+  await expect(dialog(page)).not.toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Open activity Morning ride', exact: true }),
   ).toHaveCount(0);
   await page.getByRole('button', { name: 'Steady endurance ride' }).click();
-  await page.getByRole('button', { name: 'View imported activity', exact: true }).click();
-  await expect(dialog(page).getByRole('heading', { name: 'Morning ride' })).toBeVisible();
+  await page.getByRole('button', { name: /Garmin Linked/ }).click();
+  await expect(
+    dialog(page).locator('.dialog-body').getByRole('heading', { name: 'Morning ride' }),
+  ).toBeVisible();
+  await openMeasurements(page);
   await expect(metric(page, 'Elevation gain')).toContainText('820 ft');
   await expect(metric(page, 'Elevation loss')).toContainText('328 ft');
   await expect(metric(page, 'Average speed')).toContainText('18.0 mph');
@@ -211,6 +225,7 @@ test('activity details preserve recorded dates, units and links without navigati
   await expect(metric(page, 'Zone 2')).toContainText('—');
   await expect(metric(page, 'Zone 4')).toContainText('0s');
   await expect(zones.getByText(/%$/)).toHaveCount(0);
+  await done(measurements);
   await dialog(page).getByRole('button', { name: 'Steady endurance ride', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Morning ride', exact: true })).not.toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Workout details' })).toBeVisible();

@@ -1,3 +1,4 @@
+import { openRecordActions } from './record-details';
 import { expect, test } from '@playwright/test';
 import { build } from 'esbuild';
 import { calendarFixture } from '../fixtures/calendar';
@@ -42,7 +43,8 @@ test('View imported activity calls the plugin viewer once and keeps the built-in
   await page.goto(path);
   await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
 
-  const view = page.getByRole('button', { name: 'View imported activity', exact: true });
+  const actions = await openRecordActions(page);
+  const view = actions.getByRole('button', { name: 'View imported activity', exact: true });
   await expect(view).toBeVisible();
   expect(calls).toEqual([]);
   await view.click();

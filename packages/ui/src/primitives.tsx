@@ -21,6 +21,7 @@ import {
   Waves,
 } from 'lucide-react';
 import { Button } from './components/button';
+import { ArrowLeft } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from './components/dialog';
 import { Field as ShadcnField, FieldLabel, FieldDescription } from './components/field';
 import { Alert, AlertDescription } from './components/alert';
@@ -81,6 +82,8 @@ export function Modal({
   open,
   onClose,
   title,
+  header,
+  back,
   titleIcon,
   description,
   children,
@@ -92,11 +95,14 @@ export function Modal({
   initialFocusRef,
   afterClose,
   hasUnsavedChanges,
+  guardClose = false,
   blockDismiss = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  header?: (dismiss: () => void) => ReactNode;
+  back?: () => void;
   titleIcon?: ReactNode;
   description?: string;
   children: ReactNode;
@@ -108,6 +114,7 @@ export function Modal({
   initialFocusRef?: RefObject<HTMLElement | null>;
   afterClose?: () => void;
   hasUnsavedChanges?: () => boolean;
+  guardClose?: boolean;
   blockDismiss?: boolean;
 }) {
   const confirm = useConfirm();
@@ -188,24 +195,53 @@ export function Modal({
           if (!closeOnBackdrop) event.preventDefault();
         }}
       >
-        <div className="dialog-head">
-          <div>
-            <DialogTitle ref={titleRef} tabIndex={focusHeading ? -1 : undefined}>
-              {titleIcon}
+        {header ? (
+          <>
+            <DialogTitle ref={titleRef} className="sr-only" tabIndex={-1}>
               {title}
             </DialogTitle>
-            {description && <DialogDescription id={descriptionId}>{description}</DialogDescription>}
+            {description && (
+              <DialogDescription id={descriptionId} className="sr-only">
+                {description}
+              </DialogDescription>
+            )}
+            {header(() => void dismiss())}
+          </>
+        ) : (
+          <div className="dialog-head">
+            {back && (
+              <Button
+                type="button"
+                aria-label="Back"
+                size="icon"
+                variant="ghost"
+                disabled={blockDismiss}
+                onClick={back}
+              >
+                <ArrowLeft size={18} />
+              </Button>
+            )}
+            <div>
+              <DialogTitle ref={titleRef} tabIndex={focusHeading ? -1 : undefined}>
+                {titleIcon}
+                {title}
+              </DialogTitle>
+              {description && (
+                <DialogDescription id={descriptionId}>{description}</DialogDescription>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={closeLabel}
+              disabled={blockDismiss}
+              onClick={guardClose ? () => void dismiss() : onClose}
+            >
+              <X size={19} />
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={closeLabel}
-            onClick={onClose}
-          >
-            <X size={19} />
-          </Button>
-        </div>
+        )}
         {children}
       </DialogContent>
     </Dialog>

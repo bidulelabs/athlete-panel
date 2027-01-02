@@ -1,3 +1,4 @@
+import { openRecordActions, editWorkout, done } from './record-details';
 import { openPlanHistory } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
@@ -136,7 +137,7 @@ for (const theme of ['light', 'dark']) {
       await runner.tap();
       const inspector = page.getByRole('complementary', { name: 'Workout details' });
       await expect(inspector.getByRole('button', { name: 'Log workout' })).toBeVisible();
-      await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+      await editWorkout(page);
       await expect(page.getByLabel('Day in plan')).toHaveValue('1');
       return;
     }
@@ -178,7 +179,10 @@ for (const theme of ['light', 'dark']) {
       'Spring rest',
     ]);
     await moved.press('Enter');
+    const actions = await openRecordActions(page);
+    await actions.getByText('Reorder day', { exact: true }).click();
     await expect(page.getByRole('button', { name: 'Move earlier in day' })).toBeVisible();
+    await done(actions);
     await page.getByRole('button', { name: 'Close workout details' }).click();
 
     await page.goto('/plans');

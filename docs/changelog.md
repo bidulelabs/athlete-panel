@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+Workout and Activity details now put recorded values beside plans and feedback on laptops, use a side panel on wide screens and keep actions reachable on phones. Use **More actions** in the header for secondary tasks such as editing a workout or unlinking a recording. Review possible matches before linking and see what unlinking clears. The strength list lets you jump to an exercise, compare history, repeat or correct a set and review the draft before saving. Structured rides show the total and individual power targets separately.
+
 ## v0.24.0 (2026-12-31)
 
 New recordings can complete workouts in the same main sport, even when the subtype differs or is missing. For example, a run recorded as Running can complete a Road running workout. If several recordings or workouts qualify that day, you choose the pair. For earlier imports, open the recording and select **Link a workout**. Changing a subtype within the same sport keeps the link.

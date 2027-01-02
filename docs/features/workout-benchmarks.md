@@ -6,7 +6,7 @@ Decide whether a familiar test improved enough to change training or whether to 
 
 ## Intended behavior
 
-[Issue #534 and the approved desktop and phone examples](https://github.com/bidulelabs/athlete-panel/issues/534) establish the behavior and interaction. **Track as benchmark** is optional. A marked session shows the latest eligible result, the previous one, signed change, source links and expandable history. Keep short, skipped, partial, missing and incompatible results out of the comparison. Count a linked recording once. Ask the owner about ambiguous matches. A corrected measurement or undo changes the next read. Earlier versions stay separate. **Repeat benchmark** schedules a new test from details.
+[Issue #534 and the approved desktop and phone examples](https://github.com/bidulelabs/athlete-panel/issues/534) establish the behavior and interaction. **Track as benchmark** is optional. Saving a workout returns to its details. Reopen **More actions** to inspect benchmark history or schedule a repeat. A marked session shows the latest eligible result, the previous one, signed change, source links and expandable history. Keep short, skipped, partial, missing and incompatible results out of the comparison. Count a linked recording once. Ask the owner about ambiguous matches. A corrected measurement or undo changes the next read. Earlier versions stay separate. **Repeat benchmark** schedules a new test from details.
 
 Keep measured values separate from estimates and profile values. No benchmark action sets FTP. Agent Workspace can read and propose only what the owner explicitly shares. Every write needs the applicable permission and an owner decision.
 

@@ -1,3 +1,4 @@
+import { editWorkout } from './record-details';
 import { openPlanActions } from './plan-picker';
 import { navigate } from './navigation';
 import { createRace, ownerCommand } from './race-helpers';
@@ -187,7 +188,8 @@ for (const theme of ['dark', 'light']) {
       const edit = async (p: Page) => {
         await p.goto('/calendar');
         await button(p, 'Open ' + title).click();
-        await button(p, logging ? 'Edit completion' : 'Edit').click();
+        if (logging) await button(p, 'Edit completion').click();
+        else await editWorkout(p);
       };
       const notes = (p: Page) => p.getByLabel(logging ? 'Completion notes' : 'Workout description');
       const minutes = (p: Page) =>
@@ -325,7 +327,7 @@ test('UX-03 review keeps a moved workout, its new elevation and decimal precisio
   });
   await page.reload();
   await button(page, 'Open ' + title).click();
-  await button(page, 'Edit').click();
+  await editWorkout(page);
   const editor = page.getByRole('dialog', { name: 'Edit workout' });
   await editor.getByLabel('Workout description').fill('Keep draft');
   await editor.getByLabel('Duration · minutes').fill('45.3');
@@ -368,7 +370,7 @@ test('UX-03 review keeps a moved workout, its new elevation and decimal precisio
   await page.reload();
   await goToCalendarDate(page, moved);
   await button(page, 'Open ' + title).click();
-  await button(page, 'Edit').click();
+  await editWorkout(page);
   await expect(editor.getByLabel('Workout description')).toHaveValue('Keep draft');
   await expect(editor.getByLabel('Duration · minutes')).toHaveValue('45.3');
   await expect(editor.getByLabel('Distance · km')).toHaveValue('18.01');

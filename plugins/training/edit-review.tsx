@@ -20,7 +20,7 @@ import {
   useWorkspace,
   type useAction,
 } from '@athlete-panel/ui';
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { unitFieldText } from './unit-field';
 import { valueText } from './history-summary';
 import { WorkoutPrescription } from './prescription';
@@ -122,7 +122,7 @@ export function useEditReview(
   outcomeEvidence?: OutcomeEvidence,
 ) {
   const { request, from, refresh } = useWorkspace();
-  const [key] = useState(requestId);
+  const key = useMemo(requestId, [original?.id, original?.revision]);
   const [loaded, setLoaded] = useState<{
     workout: Workout;
     plans: Plan[];
@@ -136,9 +136,18 @@ export function useEditReview(
   const form = useRef<HTMLFormElement | null>(null);
   const attempt = useRef(0);
   const reviewed = useRef(false);
-  function close() {
+  function finish() {
+    // Inline feedback stays mounted between edits of this workout.
+    attempt.current++;
+    form.current = null;
+    setLoaded(undefined);
+    setPending(undefined);
+    reviewed.current = false;
     onClose();
+  }
+  function close() {
     if (reviewed.current) void refresh();
+    finish();
   }
   async function write(payload: ReviewedWrite) {
     const sequence = ++attempt.current;
@@ -198,7 +207,7 @@ export function useEditReview(
       const saved = change?.entity === 'workout' ? change.after : original;
       if (saved) onSaved(saved, result.id);
     }
-    onClose();
+    finish();
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

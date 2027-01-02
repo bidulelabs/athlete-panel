@@ -4,6 +4,16 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+The **Power** tab of Charts is now **Cycling power**, and the section behind it is a plugin of its own. An installation that wants power on the run and not on the bike can leave it out: turning Cycling power off removes the tab and its section and leaves Volume, Load, HR & HRV and Zones untouched.
+
+Every section of Charts now carries its own name above its content, so scrolling past **Load** or **Cycling power** tells you which chart you are reading even when it has nothing to draw yet.
+
+The power curve itself now answers where you point at it: the watts and the duration appear on the drawing, with the planning range below it where the figure is extrapolated. On a phone, a tap on the curve holds its reading until the next tap. The arrow keys read the same points once the plot has focus. The duration pills, the **How long at how many watts?** panel and the **View values** table under the curve are gone — the curve answers at every duration it draws, not at seven. **Your model** is larger and shorter, and says in plain words what critical power and work capacity are.
+
+### Upgrade steps
+
+1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.13.0 and the host API to 1.14.0. There is no new SQL migration and no permission change.
+
 ## v0.25.0 (2027-01-02)
 
 [Workout and Activity details](https://github.com/bidulelabs/athlete-panel/blob/v0.25.0/docs/features/training-workspace.md#calendar-and-workout-design-refinements) show recorded values beside your plan and feedback on laptops. On wide screens, details open beside the calendar. On phones, logging controls stay within reach as you scroll. Open **More actions** in the header to edit a workout or unlink a recording.

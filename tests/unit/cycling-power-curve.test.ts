@@ -1,66 +1,33 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { cyclingPowerSummarySchema, type PowerProfile } from '@athlete-panel/contracts';
 import {
-  chartsSummarySchema,
-  emptyWorkspace,
-  meanMaxDurationsSeconds,
-  type ChartsSummaryInput,
-  type PowerProfile,
-} from '@athlete-panel/contracts';
-import { powerProfileFrom, sustainableWatts } from '../../plugins/activity-records/power-model';
-import { chartsSummary } from '../../plugins/charts/summary';
-import { PowerCurveFigure } from '../../plugins/charts/power-curve-figure';
+  powerProfileFrom,
+  predictPower,
+  sustainableWatts,
+} from '../../plugins/activity-records/power-model';
+import { PowerCurveFigure } from '../../plugins/cycling-power/power-curve-figure';
 import {
   builtOnHeadline,
   curveGeometry,
   durationLabel,
   logPosition,
   modelFacts,
-  predictionDurationsSeconds,
-} from '../../plugins/charts/power-curve';
-import { powerProfileFixture } from '../fixtures/power';
-import { chartsFirstWeek } from '../fixtures/charts';
+  modelTerms,
+  nearestReading,
+  readingText,
+} from '../../plugins/cycling-power/power-curve';
+import { powerProfileFixture, powerProfileWithCurve } from '../fixtures/power';
 
-/** The curve a fixture profile does not carry: one point per duration of the table. */
-function profileWithCurve(overrides: Parameters<typeof powerProfileFixture>[0] = {}) {
-  const base = powerProfileFixture(overrides);
-  const model = base.model!;
-  return {
-    ...base,
-    longestMeasuredSeconds: 18000,
-    curve: meanMaxDurationsSeconds
-      .filter((seconds) => seconds >= 60 && seconds <= 18000)
-      .map((seconds) => ({
-        durationSeconds: seconds,
-        watts: Number(
-          Math.min(1200, model.criticalPowerWatts + model.workCapacityJoules / seconds).toFixed(1),
-        ),
-        activityId: null,
-        localDate: null,
-      })),
-  } satisfies PowerProfile;
-}
-
-const selection = (template: ChartsSummaryInput['template']): ChartsSummaryInput => ({
-  template,
-  weekStart: chartsFirstWeek,
-  weeks: 4,
-});
-
-describe('the power profile in a charts summary', () => {
-  it('is carried only by the power template', () => {
-    const profile = profileWithCurve();
-    const made = chartsSummary(emptyWorkspace(), selection('power-curve'), profile);
-    expect(chartsSummarySchema.parse(made)).toEqual(made);
-    expect(made.powerProfile).toEqual(profile);
-    expect(
-      chartsSummary(emptyWorkspace(), selection('volume-and-climbing'), profile).powerProfile,
-    ).toBeNull();
+describe('the summary this plugin answers with', () => {
+  it('carries the profile and nothing else', () => {
+    const profile = powerProfileWithCurve();
+    expect(cyclingPowerSummarySchema.parse({ profile })).toEqual({ profile });
   });
 
-  it('is null when nothing was read', () => {
-    expect(chartsSummary(emptyWorkspace(), selection('power-curve')).powerProfile).toBeNull();
+  it('carries null when nothing was read', () => {
+    expect(cyclingPowerSummarySchema.parse({ profile: null })).toEqual({ profile: null });
   });
 });
 
@@ -83,7 +50,7 @@ describe('placing a duration on the axis', () => {
 });
 
 describe('the drawn curve', () => {
-  const profile = profileWithCurve();
+  const profile = powerProfileWithCurve();
   const geometry = curveGeometry(profile, (seconds) => sustainableWatts(profile.model!, seconds))!;
 
   it('draws every measured point and nothing else as measured', () => {
@@ -115,7 +82,7 @@ describe('the drawn curve', () => {
     // refused for, and a scale taken from the measurements alone left its reference line,
     // its label and most of the dashed curve outside the box entirely.
     const seeded = {
-      ...profileWithCurve({ criticalPowerWatts: 260, workCapacityJoules: 20000 }),
+      ...powerProfileWithCurve({ criticalPowerWatts: 260, workCapacityJoules: 20000 }),
       model: {
         criticalPowerWatts: 260,
         workCapacityJoules: 20000,
@@ -124,7 +91,7 @@ describe('the drawn curve', () => {
         fadePerHour: 0.02,
         fadeSource: 'assumed' as const,
       },
-      curve: profileWithCurve().curve.map((point) => ({ ...point, watts: 150 })),
+      curve: powerProfileWithCurve().curve.map((point) => ({ ...point, watts: 150 })),
     } satisfies PowerProfile;
     const drawn = curveGeometry(seeded, (seconds) => sustainableWatts(seeded.model!, seconds))!;
     expect(drawn.topWatts).toBeGreaterThanOrEqual(260);
@@ -139,41 +106,91 @@ describe('the drawn curve', () => {
 
 describe('what the page says before a watt is read', () => {
   it('leads with how many rides carried a power meter', () => {
-    expect(builtOnHeadline(profileWithCurve({ meteredRideCount: 112 }))).toContain('112 rides');
-    expect(builtOnHeadline(profileWithCurve({ meteredRideCount: 6 }))).toContain(
+    expect(builtOnHeadline(powerProfileWithCurve({ meteredRideCount: 112 }))).toContain(
+      '112 rides',
+    );
+    expect(builtOnHeadline(powerProfileWithCurve({ meteredRideCount: 6 }))).toContain(
       'starting point, not a verdict',
     );
-    expect(builtOnHeadline(profileWithCurve({ meteredRideCount: 0 }))).toContain(
+    expect(builtOnHeadline(powerProfileWithCurve({ meteredRideCount: 0 }))).toContain(
       'No ride in this period',
     );
   });
 
   it('replaces the fitting window with the typed FTP when the fit was refused', () => {
-    const facts = modelFacts(profileWithCurve({ source: 'profile-ftp' }));
-    expect(facts[0]!.term).toBe('Where these come from');
-    expect(facts[0]!.value).toContain('the FTP in your profile, not a fit');
+    const facts = modelFacts(powerProfileWithCurve({ source: 'profile-ftp' })).join(' ');
+    expect(facts).toContain('come from the FTP in your profile, not a fit');
+    expect(facts).not.toContain('Fitted on');
   });
 
-  it('names the fitting window, the bounds and how far the table reaches', () => {
-    const said = modelFacts(profileWithCurve())
-      .map((fact) => `${fact.term}: ${fact.value}`)
-      .join(' · ');
+  it('names the fitting window, the bounds and how far the table reaches, in two sentences', () => {
+    const facts = modelFacts(powerProfileWithCurve());
+    expect(facts).toHaveLength(2);
+    const said = facts.join(' ');
     expect(said).toContain('2 to 20 minutes');
-    expect(said).toContain('50–600 W');
-    expect(said).toContain('5–40 kJ');
+    expect(said).toContain('between 50 and 600 W');
+    expect(said).toContain('between 5 and 40 kJ');
     expect(said).toContain('assumed');
+  });
+
+  it('says what each of the two figures means, without assuming the term is known', () => {
+    const terms = modelTerms(powerProfileWithCurve().model!);
+    expect(terms.criticalPower.meaning).toContain('not your FTP');
+    expect(terms.criticalPower.meaning).toContain('a clock starts running');
+    // Work capacity is stated as something spendable, with a figure an athlete can picture.
+    expect(terms.workCapacity.meaning).toContain('seconds at 50 W over it');
+    expect(terms.workCapacity.meaning).toContain('fills it back up');
+  });
+});
+
+describe('reading the curve at a duration', () => {
+  const geometry = () =>
+    curveGeometry(powerProfileWithCurve(), (seconds) =>
+      sustainableWatts(powerProfileWithCurve().model!, seconds),
+    )!;
+
+  it('carries the duration and the watts of every point it draws', () => {
+    const { readings } = geometry();
+    expect(readings.length).toBeGreaterThan(10);
+    expect(readings.map((reading) => reading.seconds)).toEqual(
+      [...readings.map((reading) => reading.seconds)].sort((a, b) => a - b),
+    );
+    // No duration is offered twice, once as measured and once as modelled.
+    expect(new Set(readings.map((reading) => reading.seconds)).size).toBe(readings.length);
+    expect(readings.filter((reading) => reading.basis === 'measured').length).toBeGreaterThan(1);
+    expect(readings.filter((reading) => reading.basis === 'extrapolated').length).toBeGreaterThan(
+      1,
+    );
+  });
+
+  it('answers with the point nearest the place on the axis that was asked about', () => {
+    const { readings } = geometry();
+    // Two modelled samples can land on the same drawn place; either answers that place.
+    for (const reading of readings)
+      expect(readings[nearestReading(geometry(), reading.x)]!.x).toBe(reading.x);
+    expect(nearestReading(geometry(), -1)).toBe(0);
+    expect(nearestReading(geometry(), 2)).toBe(readings.length - 1);
+  });
+
+  it('gives the exact watts in words, and a planning range only where it extrapolates', () => {
+    const profile = powerProfileWithCurve();
+    const { readings } = geometry();
+    const measured = readings.find((reading) => reading.basis === 'measured')!;
+    const modelled = readings.find((reading) => reading.basis === 'extrapolated')!;
+    const said = readingText(measured, predictPower(profile, measured.seconds));
+    expect(said).toContain(`${Math.round(measured.watts)} W`);
+    expect(said).toContain(durationLabel(measured.seconds));
+    expect(said).toContain('measured');
+    const modelledText = readingText(modelled, predictPower(profile, modelled.seconds));
+    expect(modelledText).toContain('extrapolated');
+    expect(modelledText).toContain('Planning range');
+    expect(modelledText).toContain('not a calibrated confidence interval');
   });
 });
 
 describe('the page itself', () => {
   const render = (profile: PowerProfile | null) =>
-    renderToStaticMarkup(
-      createElement(PowerCurveFigure, {
-        summary: { ...chartsSummary(emptyWorkspace(), selection('power-curve'), profile) },
-        today: '2027-04-02',
-        loading: false,
-      }),
-    );
+    renderToStaticMarkup(createElement(PowerCurveFigure, { profile, loading: false }));
 
   it('says what is missing instead of drawing a curve it cannot support', () => {
     const html = render(
@@ -184,45 +201,29 @@ describe('the page itself', () => {
   });
 
   it('puts the rides and the confidence above the curve', () => {
-    const html = render(profileWithCurve({ meteredRideCount: 112, confidence: 'good' }));
+    const html = render(powerProfileWithCurve({ meteredRideCount: 112, confidence: 'good' }));
     expect(html.indexOf('with a power meter')).toBeLessThan(html.indexOf('Mean-maximal curve'));
     expect(html).toContain('112');
     expect(html).toContain('confidence in the curve');
   });
 
-  it('offers every preset duration and answers the one selected', () => {
-    const html = render(profileWithCurve());
-    for (const seconds of predictionDurationsSeconds)
-      expect(html).toContain(`>${durationLabel(seconds)}<`);
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain('How long at how many watts?');
-  });
-
-  it('labels the answer measured or extrapolated and never dresses one as the other', () => {
-    const html = render(profileWithCurve());
-    // One hour is in the table, so the selected answer is measured.
-    expect(html).toContain('data-basis="measured"');
-    expect(html).toContain('>Measured<');
-    // The values table still shows the durations past the table as extrapolated.
-    expect(html).toContain('Extrapolated');
-  });
-
-  it('calls the range a planning range, in those words', () => {
-    expect(render(profileWithCurve())).toContain(
-      'planning range, not a calibrated confidence interval',
-    );
+  it('reads the curve itself instead of a values table or a duration picker', () => {
+    const html = render(powerProfileWithCurve());
+    expect(html).not.toContain('View values');
+    expect(html).not.toContain('How long at how many watts?');
+    expect(html).toContain('use the arrow keys, for the watts at a duration');
   });
 
   it('never calls an FTP-seeded model a fit, and says where its figures came from', () => {
     const html = render(
-      profileWithCurve({
+      powerProfileWithCurve({
         source: 'profile-ftp',
         criticalPowerWatts: 260,
         reasons: ['Your 2 to 20 minute efforts read as steady riding.'],
       }),
     );
     expect(html).toContain('Your model, from your profile FTP');
-    expect(html).toContain('Where these come from');
+    expect(html).toContain('come from the FTP in your profile, not a fit');
     expect(html).not.toContain('Fitted on');
     // The reference line is a typed FTP, not a critical power, so it is not labelled CP.
     expect(html).toContain('Profile FTP');
@@ -231,11 +232,11 @@ describe('the page itself', () => {
 
   it('keeps the reason the fit was refused on screen beside the figures it produced', () => {
     const reason = 'Your 2 to 20 minute efforts read as steady riding.';
-    const html = render(profileWithCurve({ source: 'profile-ftp', reasons: [reason] }));
-    expect(html).toContain('charts-power-reasons');
+    const html = render(powerProfileWithCurve({ source: 'profile-ftp', reasons: [reason] }));
+    expect(html).toContain('cycling-power-reasons');
     expect(html).toContain(reason);
     // A measured fit carries no reason, so the block is absent rather than empty.
-    expect(render(profileWithCurve())).not.toContain('charts-power-reasons');
+    expect(render(powerProfileWithCurve())).not.toContain('cycling-power-reasons');
   });
 
   it('shows the model and prints every sentence the model side attaches to it', () => {
@@ -248,7 +249,7 @@ describe('the page itself', () => {
     // The sentence that keeps this page apart from the hand-typed FTP comes from the model
     // itself, so the page repeats it rather than writing a second version of it.
     expect(explanations.join(' ')).toContain('Critical power is not FTP');
-    const html = render(profileWithCurve({ explanations }));
+    const html = render(powerProfileWithCurve({ explanations }));
     expect(html).toContain('Critical power');
     expect(html).toContain('Work capacity above it');
     for (const line of explanations) expect(html).toContain(line.slice(0, 40));
@@ -258,15 +259,9 @@ describe('the page itself', () => {
 describe('the plot on a phone', () => {
   it('sits in a scroller that a keyboard can reach', () => {
     const markup = renderToStaticMarkup(
-      createElement(PowerCurveFigure, {
-        summary: {
-          ...chartsSummary(emptyWorkspace(), selection('power-curve'), profileWithCurve()),
-        },
-        today: '2027-04-02',
-        loading: false,
-      }),
+      createElement(PowerCurveFigure, { profile: powerProfileWithCurve(), loading: false }),
     );
-    expect(markup).toContain('charts-power-scroll');
+    expect(markup).toContain('cycling-power-scroll');
     expect(markup).toContain('scrollable sideways');
   });
 });
@@ -275,7 +270,7 @@ describe('the extrapolated part against the duration answers', () => {
   it('stays within a few watts of the model it is drawn from', () => {
     // The reviewer's case: thirty-minute rides, so the measured part ends well before the
     // axis does and most of the curve is the model's answer.
-    const base = profileWithCurve();
+    const base = powerProfileWithCurve();
     const profile = {
       ...base,
       longestMeasuredSeconds: 1800,

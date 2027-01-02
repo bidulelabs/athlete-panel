@@ -39,14 +39,14 @@ const extension = (id: string, sports: string[] = []): PluginInfo =>
 describe('installed plugin catalog', () => {
   it('groups the default composition once and keeps required foundations last', () => {
     const result = catalog();
-    expect(result.counts).toEqual({ all: 15, enabled: 8, available: 7, pending: 0 });
+    expect(result.counts).toEqual({ all: 16, enabled: 9, available: 7, pending: 0 });
     expect(result.sections.map((s) => [s.title, s.plugins.length])).toEqual([
       ['Data integrations', 4],
-      ['Cycling', 2],
+      ['Cycling', 3],
       ['Insights & tools', 4],
       ['Core workspace', 5],
     ]);
-    expect(new Set(ids(result)).size).toBe(15);
+    expect(new Set(ids(result)).size).toBe(16);
     expect(result.expandCore).toBe(false);
     expect(result.sections.at(-1)?.plugins.every((p) => p.required)).toBe(true);
     expect(result.showPending).toBe(false);
@@ -54,10 +54,15 @@ describe('installed plugin catalog', () => {
 
   it('intersects sport with status and free text across groups', () => {
     const sport = 'sport:cycling';
-    expect(ids(catalog({ sport }))).toEqual(['cycling-zwo-export', 'igpsport', 'trainer-control']);
+    expect(ids(catalog({ sport }))).toEqual([
+      'cycling-power',
+      'cycling-zwo-export',
+      'igpsport',
+      'trainer-control',
+    ]);
     expect(catalog({ sport, status: 'enabled' })).toMatchObject({
-      total: 0,
-      counts: { all: 3, available: 3 },
+      total: 1,
+      counts: { all: 4, available: 3 },
     });
     expect(ids(catalog({ sport, status: 'available', query: '  DATA integration   ' }))).toEqual([
       'igpsport',
@@ -108,7 +113,7 @@ describe('installed plugin catalog', () => {
     expect(catalog({ status: 'pending' })).toMatchObject({
       status: 'all',
       showPending: false,
-      total: 15,
+      total: 16,
     });
     expect(pluginState(pending)).toEqual({ label: 'Off now · Enable requested', tone: 'pending' });
   });

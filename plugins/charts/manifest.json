@@ -2,13 +2,12 @@
   "id": "charts",
   "name": "Charts",
   "description": "Volume, training load and recovery over one period",
-  "version": "2.12.0",
-  "hostApi": "^1.13.0",
+  "version": "2.13.0",
+  "hostApi": "^1.14.0",
   "category": "insights",
   "sports": [],
   "dependencies": {
     "activity-records": "^2.27.0",
-    "athlete": "^1.15.0",
     "training": "^2.61.0"
   },
   "required": false,
@@ -23,6 +22,9 @@
   "services": [],
   "jobs": [],
   "capabilities": [],
+  "public": {
+    "client": "public/client.ts"
+  },
   "client": "client.tsx",
   "server": "server.ts",
   "slots": [

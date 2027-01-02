@@ -50,8 +50,13 @@ export function ChartFigure({
   legend: LegendItem[];
   loading: boolean;
   chart: ReactNode;
-  headers: string[];
-  rows: { key: string; cells: ReactNode[] }[];
+  /**
+   * The same numbers as the chart, as a table. Optional: a figure that answers at every
+   * point it draws, rather than at a handful of buckets, reads its values on the drawing
+   * itself and would list a hundred rows nobody asked for.
+   */
+  headers?: string[];
+  rows?: { key: string; cells: ReactNode[] }[];
 }) {
   return (
     <figure
@@ -61,7 +66,7 @@ export function ChartFigure({
       onKeyDown={endMouseHoverOnArrowKey}
     >
       <figcaption>
-        <h2>{title}</h2>
+        <h3>{title}</h3>
         <p>{description}</p>
       </figcaption>
       <ul className="charts-legend" aria-label="Legend">
@@ -73,29 +78,31 @@ export function ChartFigure({
         ))}
       </ul>
       {chart}
-      <details className="charts-values">
-        <summary>View values</summary>
-        <div className="charts-values-scroll">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {headers.map((header) => (
-                  <TableHead key={header}>{header}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.key}>
-                  {row.cells.map((cell, index) => (
-                    <TableCell key={headers[index]}>{cell}</TableCell>
+      {headers && rows && (
+        <details className="charts-values">
+          <summary>View values</summary>
+          <div className="charts-values-scroll">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {headers.map((header) => (
+                    <TableHead key={header}>{header}</TableHead>
                   ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </details>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.key}>
+                    {row.cells.map((cell, index) => (
+                      <TableCell key={headers[index]}>{cell}</TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </details>
+      )}
     </figure>
   );
 }

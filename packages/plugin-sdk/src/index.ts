@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import semver from 'semver';
 
-export const HOST_API_VERSION = '1.13.0';
+export const HOST_API_VERSION = '1.14.0';
 export const pluginCategorySchema = z.enum(['core', 'data-integration', 'insights', 'tools']);
 export type PluginCategory = z.infer<typeof pluginCategorySchema>;
 const liveSlotKinds = new Set(['workout-actions', 'plugin-settings']);
@@ -62,6 +62,7 @@ export const manifestSchema = z
             'workspace',
             'onboarding',
             'activity-detail',
+            'charts-section',
             'plugin-settings',
             'navigation-fact',
           ]),

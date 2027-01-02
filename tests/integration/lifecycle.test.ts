@@ -308,6 +308,8 @@ describe('transactional migration and source lifecycle', () => {
       );
 
     await setPluginActivation({ id: 'health', enabled: false });
+    // Cycling power contributes its section to Charts, so it goes with it.
+    await setPluginActivation({ id: 'cycling-power', enabled: false });
     await setPluginActivation({ id: 'charts', enabled: false });
     // A residual request from an older release must never disable a foundation.
     await connection()`update host.settings set value=value || '{"agent-bridge":false}' where key='desiredPlugins'`;
@@ -326,6 +328,7 @@ describe('transactional migration and source lifecycle', () => {
         expect.objectContaining({ id: 'agent-bridge', enabled: true }),
         expect.objectContaining({ id: 'health', enabled: false }),
         expect.objectContaining({ id: 'charts', enabled: false }),
+        expect.objectContaining({ id: 'cycling-power', enabled: false }),
       ]),
     );
     expect(

@@ -10,11 +10,12 @@ import Page6, { contributions as Contributions6 } from '../plugins/coros/client'
 import Page7, { contributions as Contributions7 } from '../plugins/health/client';
 import Page8, { contributions as Contributions8 } from '../plugins/race-analysis/client';
 import Page9, { contributions as Contributions9 } from '../plugins/charts/client';
-import Page10 from '../plugins/agent-bridge/client';
-import Page11, { contributions as Contributions11 } from '../plugins/igpsport/client';
-import Page12 from '../personal-plugins/printable-training-week/client';
-import { contributions as Contributions13 } from '../personal-plugins/cycling-zwo-export/client';
-import Page14, { contributions as Contributions14 } from '../personal-plugins/trainer-control/client';
+import { contributions as Contributions10 } from '../plugins/cycling-power/client';
+import Page11 from '../plugins/agent-bridge/client';
+import Page12, { contributions as Contributions12 } from '../plugins/igpsport/client';
+import Page13 from '../personal-plugins/printable-training-week/client';
+import { contributions as Contributions14 } from '../personal-plugins/cycling-zwo-export/client';
+import Page15, { contributions as Contributions15 } from '../personal-plugins/trainer-control/client';
 export const pages = [
 {...{"path":"/plans","title":"Training plans","icon":"Layers"},pluginId:"training",component:Page0},
 {...{"path":"/settings","title":"Settings","icon":"Settings"},pluginId:"athlete",component:Page1},
@@ -26,10 +27,10 @@ export const pages = [
 {...{"path":"/health","title":"Health","icon":"HeartPulse"},pluginId:"health",component:Page7},
 {...{"path":"/races","title":"Races","icon":"Flag"},pluginId:"race-analysis",component:Page8},
 {...{"path":"/charts","title":"Charts","icon":"ChartColumn"},pluginId:"charts",component:Page9},
-{...{"path":"/agent","title":"Agent workspace","icon":"Sparkles"},pluginId:"agent-bridge",component:Page10},
-{...{"path":"/igpsport","title":"iGPSPORT","icon":"Bike"},pluginId:"igpsport",component:Page11},
-{...{"path":"/printable-training-week","title":"Printable week","icon":"CalendarDays"},pluginId:"printable-training-week",component:Page12},
-{...{"path":"/trainer","title":"Trainer","icon":"Bike"},pluginId:"trainer-control",component:Page14}
+{...{"path":"/agent","title":"Agent workspace","icon":"Sparkles"},pluginId:"agent-bridge",component:Page11},
+{...{"path":"/igpsport","title":"iGPSPORT","icon":"Bike"},pluginId:"igpsport",component:Page12},
+{...{"path":"/printable-training-week","title":"Printable week","icon":"CalendarDays"},pluginId:"printable-training-week",component:Page13},
+{...{"path":"/trainer","title":"Trainer","icon":"Bike"},pluginId:"trainer-control",component:Page15}
 ];
 export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
@@ -51,9 +52,10 @@ export const slots = [
 {...{"id":"next-race","kind":"navigation-fact","title":"Next race"},kind:"navigation-fact" as const,pluginId:"race-analysis",component:Contributions8["next-race"]},
 {...{"id":"race-course-link","kind":"inspector","title":"Course analysis"},kind:"inspector" as const,pluginId:"race-analysis",component:Contributions8["race-course-link"]},
 {...{"id":"year-recap","kind":"calendar-header","title":"Your year"},kind:"calendar-header" as const,pluginId:"charts",component:Contributions9["year-recap"]},
-{...{"id":"connection","kind":"onboarding","title":"iGPSPORT connection"},kind:"onboarding" as const,pluginId:"igpsport",component:Contributions11["connection"]},
-{...{"id":"zwo-download","kind":"workout-actions","title":"Zwift workout"},kind:"workout-actions" as const,pluginId:"cycling-zwo-export",component:Contributions13["zwo-download"]},
-{...{"id":"zwo-guide","kind":"plugin-settings","title":"Zwift export guide"},kind:"plugin-settings" as const,pluginId:"cycling-zwo-export",component:Contributions13["zwo-guide"]},
-{...{"id":"trainer-launch","kind":"workout-actions","title":"Smart trainer"},kind:"workout-actions" as const,pluginId:"trainer-control",component:Contributions14["trainer-launch"]},
-{...{"id":"trainer-guide","kind":"plugin-settings","title":"Smart trainer guide"},kind:"plugin-settings" as const,pluginId:"trainer-control",component:Contributions14["trainer-guide"]}
+{...{"id":"section","kind":"charts-section","title":"Cycling power"},kind:"charts-section" as const,pluginId:"cycling-power",component:Contributions10["section"]},
+{...{"id":"connection","kind":"onboarding","title":"iGPSPORT connection"},kind:"onboarding" as const,pluginId:"igpsport",component:Contributions12["connection"]},
+{...{"id":"zwo-download","kind":"workout-actions","title":"Zwift workout"},kind:"workout-actions" as const,pluginId:"cycling-zwo-export",component:Contributions14["zwo-download"]},
+{...{"id":"zwo-guide","kind":"plugin-settings","title":"Zwift export guide"},kind:"plugin-settings" as const,pluginId:"cycling-zwo-export",component:Contributions14["zwo-guide"]},
+{...{"id":"trainer-launch","kind":"workout-actions","title":"Smart trainer"},kind:"workout-actions" as const,pluginId:"trainer-control",component:Contributions15["trainer-launch"]},
+{...{"id":"trainer-guide","kind":"plugin-settings","title":"Smart trainer guide"},kind:"plugin-settings" as const,pluginId:"trainer-control",component:Contributions15["trainer-guide"]}
 ];

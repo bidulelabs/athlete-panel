@@ -10,8 +10,6 @@ import {
   type PowerProfile,
 } from '@athlete-panel/contracts';
 
-/** The durations the page offers. Presets, so measured and extrapolated stay legible. */
-export const predictionDurationsSeconds = [300, 1200, 3600, 10800, 21600, 43200, 86400] as const;
 /** The curve is drawn this far, so the extrapolated part of the model is visible as such. */
 const curveEndSeconds = 86400;
 
@@ -37,12 +35,27 @@ export function logPosition(seconds: number, fromSeconds: number, toSeconds: num
   );
 }
 
+/**
+ * One point of the drawn curve, as a reader asks for it: how long, how many watts, and
+ * whether that figure was ridden or modelled. The curve exists to be read at a duration, so
+ * every drawn point carries its own numbers rather than only its place in the box.
+ */
+export type CurveReading = {
+  seconds: number;
+  watts: number;
+  basis: 'measured' | 'extrapolated';
+  x: number;
+  y: number;
+};
+
 export type CurveGeometry = {
   fromSeconds: number;
   toSeconds: number;
   topWatts: number;
   measured: { x: number; y: number }[];
   extrapolated: { x: number; y: number }[];
+  /** Every drawn point, shortest first, measured before modelled. */
+  readings: CurveReading[];
   criticalPowerY: number | null;
   ticks: { x: number; label: string }[];
   wattLines: { y: number; label: string }[];
@@ -91,6 +104,23 @@ export function curveGeometry(profile: PowerProfile, sustainable: (seconds: numb
   });
   const measured = points.map((point) => at(point.durationSeconds, point.watts));
   const extrapolated = beyond.map((point) => at(point.seconds, point.watts));
+  const readings: CurveReading[] = [
+    ...points.map((point) => ({
+      seconds: point.durationSeconds,
+      watts: point.watts,
+      basis: 'measured' as const,
+      ...at(point.durationSeconds, point.watts),
+    })),
+    // The first beyond-point repeats the last measured one, so it is left out: a reader
+    // moving along the curve would otherwise meet the same duration twice, once labelled
+    // measured and once modelled.
+    ...beyond.slice(1).map((point) => ({
+      seconds: point.seconds,
+      watts: point.watts,
+      basis: 'extrapolated' as const,
+      ...at(point.seconds, point.watts),
+    })),
+  ];
   const wattStep = topWatts > 800 ? 200 : 100;
   const wattLines: CurveGeometry['wattLines'] = [];
   for (let watts = wattStep; watts < topWatts; watts += wattStep)
@@ -101,6 +131,7 @@ export function curveGeometry(profile: PowerProfile, sustainable: (seconds: numb
     topWatts: Math.round(topWatts),
     measured,
     extrapolated,
+    readings,
     criticalPowerY: profile.model ? round(1 - profile.model.criticalPowerWatts / topWatts) : null,
     ticks: [60, 300, 1200, 3600, 10800, 21600, 43200, 86400]
       .filter((seconds) => seconds >= fromSeconds && seconds <= toSeconds)
@@ -124,7 +155,26 @@ export function builtOnHeadline(profile: PowerProfile) {
 }
 
 /**
- * What the fit stands on, in the athlete's own terms. Read beside the figures.
+ * What each of the two figures means, in plain words, beside the figure itself. Neither term
+ * explains itself, and an athlete reading "work capacity above it" for the first time has no
+ * way in. The sentences stay short enough to be read where they stand.
+ */
+export const modelTerms = (model: NonNullable<PowerProfile['model']>) => ({
+  criticalPower: {
+    label: 'Critical power',
+    value: `${Math.round(model.criticalPowerWatts)} W`,
+    meaning:
+      'The power your long efforts settle at: below it you could keep going for a very long time, above it a clock starts running. It is not your FTP, and nothing here changes the FTP in your profile.',
+  },
+  workCapacity: {
+    label: 'Work capacity above it',
+    value: `${(model.workCapacityJoules / 1000).toFixed(1)} kJ`,
+    meaning: `One hard effort's worth of work, spendable above critical power before you have to ease off — about ${Math.round(model.workCapacityJoules / 50)} seconds at 50 W over it, or ${Math.round(model.workCapacityJoules / 100)} at 100 W over it. Riding below critical power fills it back up.`,
+  },
+});
+
+/**
+ * What the fit stands on, as two short sentences read under the figures.
  *
  * A model whose `source` is `profile-ftp` was not fitted at all: the fit was refused and the
  * typed FTP stood in for critical power. Saying "fitted on your efforts from 2 to 20 minutes"
@@ -132,40 +182,26 @@ export function builtOnHeadline(profile: PowerProfile) {
  */
 export const modelFacts = (profile: PowerProfile) => [
   profile.model?.source === 'profile-ftp'
-    ? {
-        term: 'Where these come from',
-        value:
-          'the FTP in your profile, not a fit: your own efforts in the window were refused, and the work capacity under it is assumed',
-      }
-    : {
-        term: 'Fitted on',
-        value: `your efforts from ${criticalPowerFitFromSeconds / 60} to ${criticalPowerFitToSeconds / 60} minutes`,
-      },
-  {
-    term: 'Bounds',
-    value: `critical power ${criticalPowerBoundsWatts.min}–${criticalPowerBoundsWatts.max} W, work capacity ${workCapacityBoundsJoules.min / 1000}–${workCapacityBoundsJoules.max / 1000} kJ`,
-  },
-  {
-    term: 'Measured up to',
-    value: profile.longestMeasuredSeconds
-      ? `${durationLabel(profile.longestMeasuredSeconds)}, the longest effort in the table`
-      : 'nothing yet',
-  },
-  {
-    term: 'Fade past the first hour',
-    value: profile.model
-      ? `${(profile.model.fadePerHour * 100).toFixed(1)}% an hour, ${profile.model.fadeSource}`
-      : 'unknown',
-  },
+    ? 'These come from the FTP in your profile, not a fit: your own efforts in the fitting window were refused, and the work capacity under it is assumed.'
+    : `Fitted on your efforts from ${criticalPowerFitFromSeconds / 60} to ${criticalPowerFitToSeconds / 60} minutes, measured up to ${profile.longestMeasuredSeconds ? durationLabel(profile.longestMeasuredSeconds) : 'nothing yet'}, fading ${profile.model ? `${(profile.model.fadePerHour * 100).toFixed(1)}% an hour past the first hour (${profile.model.fadeSource})` : 'by an unknown amount'}.`,
+  `Critical power is held between ${criticalPowerBoundsWatts.min} and ${criticalPowerBoundsWatts.max} W and work capacity between ${workCapacityBoundsJoules.min / 1000} and ${workCapacityBoundsJoules.max / 1000} kJ.`,
 ];
 
-/** The row of a prediction in the values table, measured or extrapolated and labelled. */
-export const predictionRow = (prediction: PowerPrediction) => ({
-  key: String(prediction.durationSeconds),
-  cells: [
-    durationLabel(prediction.durationSeconds),
-    `${Math.round(prediction.watts)} W`,
-    `${Math.round(prediction.lowWatts)}–${Math.round(prediction.highWatts)} W`,
-    prediction.basis === 'measured' ? 'Measured' : 'Extrapolated',
-  ],
-});
+/** The drawn point nearest a place on the axis, which is the one a pointer is asking about. */
+export function nearestReading(geometry: CurveGeometry, x: number) {
+  let nearest = 0;
+  for (const [index, reading] of geometry.readings.entries())
+    if (Math.abs(reading.x - x) < Math.abs(geometry.readings[nearest]!.x - x)) nearest = index;
+  return nearest;
+}
+
+/** The hovered point in words: the duration, the watts, and what the watts rest on. */
+export function readingText(reading: CurveReading, prediction: PowerPrediction | null) {
+  const held = `${durationLabel(reading.seconds)}: ${Math.round(reading.watts)} W`;
+  if (reading.basis === 'measured')
+    return `${held}, measured — your best effort over this duration in the period.`;
+  const range = prediction
+    ? ` Planning range ${Math.round(prediction.lowWatts)}–${Math.round(prediction.highWatts)} W, not a calibrated confidence interval.`
+    : '';
+  return `${held}, extrapolated by the model past your longest effort.${range}`;
+}

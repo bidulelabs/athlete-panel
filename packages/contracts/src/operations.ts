@@ -98,6 +98,7 @@ import {
   chartsYearRecapInputSchema,
   chartsYearRecapSchema,
 } from './charts';
+import { cyclingPowerSummaryInputSchema, cyclingPowerSummarySchema } from './cycling-power';
 import {
   appleHealthStatusSchema,
   appleHeartReviewSchema,
@@ -499,6 +500,12 @@ export const operationContracts = {
     summary: { ...operation(chartsSummaryInputSchema, chartsSummarySchema), readOnly: true },
     'year-recap': {
       ...operation(chartsYearRecapInputSchema, chartsYearRecapSchema),
+      readOnly: true,
+    },
+  },
+  'cycling-power': {
+    summary: {
+      ...operation(cyclingPowerSummaryInputSchema, cyclingPowerSummarySchema),
       readOnly: true,
     },
   },

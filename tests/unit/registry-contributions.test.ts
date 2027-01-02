@@ -155,3 +155,27 @@ it('loads Activity Records alone and requires its chart and lookup interfaces fo
     /Unsatisfied dependency apple-health → activity-records/,
   );
 });
+
+it('keeps cycling power out of a build that leaves it out, and Charts whole without it', () => {
+  const manifests = registry.map((entry) => manifestSchema.parse(entry.manifest));
+  const enabled = registry.filter((entry) => entry.enabled).map((entry) => entry.manifest.id);
+  expect(enabled).toContain('cycling-power');
+  const cyclingPower = manifests.find((manifest) => manifest.id === 'cycling-power')!;
+  // The whole point of the split: an instance that wants power on the run and not on the
+  // bike leaves this plugin out, and the page that hosted its tab still composes.
+  expect(cyclingPower.required).toBe(false);
+  expect(cyclingPower.slots).toEqual([
+    { id: 'section', kind: 'charts-section', title: 'Cycling power' },
+  ]);
+  expect(cyclingPower.dependencies.charts).toBeDefined();
+  const withoutIt = enabled.filter((id) => id !== 'cycling-power');
+  expect(() => validateComposition(manifests, withoutIt)).not.toThrow();
+  expect(withoutIt).toContain('charts');
+  // Charts, on the other hand, hosts the slot: its own section cannot be left without it.
+  expect(() =>
+    validateComposition(
+      manifests,
+      enabled.filter((id) => id !== 'charts'),
+    ),
+  ).toThrow(/cycling-power → charts/);
+});

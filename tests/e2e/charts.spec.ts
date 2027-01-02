@@ -1,7 +1,13 @@
 import { expectAxisContrast } from './chart-contrast';
 import { test, expect, type Page } from '@playwright/test';
-import { chartsSummaryInputSchema, emptyWorkspace } from '@athlete-panel/contracts';
+import {
+  chartsSummaryInputSchema,
+  cyclingPowerSummaryInputSchema,
+  emptyWorkspace,
+  type PowerProfile,
+} from '@athlete-panel/contracts';
 import { chartsSummary } from '../../plugins/charts/summary';
+import { powerProfileWithCurve } from '../fixtures/power';
 import {
   chartsWorkspace,
   elevationAndHeartRateWorkspace,
@@ -18,6 +24,8 @@ async function openCharts(
   theme: 'dark' | 'light',
   state = chartsWorkspace(),
   disabledPluginIds: string[] = [],
+  /** The curve the Cycling power section answers with; null is an instance with no rides. */
+  powerProfile: PowerProfile | null = null,
 ) {
   await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
   await page.clock.setFixedTime(new Date('2030-01-16T12:00:00Z'));
@@ -42,6 +50,16 @@ async function openCharts(
     const selection = chartsSummaryInputSchema.parse(route.request().postDataJSON());
     selections.push(selection);
     await route.fulfill({ json: chartsSummary(state, selection) });
+  });
+  // Cycling power is a plugin of its own now, with its own operation. These fixtures carry no
+  // ride recorded with power by default, so the section answers with what is missing.
+  await page.route('**/api/plugins/cycling-power/summary', async (route) => {
+    const selection = cyclingPowerSummaryInputSchema.parse(route.request().postDataJSON());
+    // The server answers for the period it was asked about, so the profile's dates follow
+    // the selection. A section that reads the curve has to notice when they change.
+    await route.fulfill({
+      json: { profile: powerProfile && { ...powerProfile, from: selection.weekStart } },
+    });
   });
   const login = await page.request.post('/api/auth/login', {
     headers: { Origin: process.env.PLAYWRIGHT_BASE_URL! },
@@ -87,7 +105,6 @@ for (const theme of ['dark', 'light'] as const)
     ).toBeVisible();
     expect(selections.map((selection) => selection.template).sort()).toEqual([
       'estimated-training-load',
-      'power-curve',
       'resting-heart-rate-hrv',
       'volume-and-climbing',
       'weekly-heart-rate-zones',
@@ -543,7 +560,7 @@ test('enlarged Training labels fit the phone without splitting words or obscurin
   await openCharts(page, 'dark');
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   const bar = page.getByRole('navigation', { name: 'Chart sections' });
-  for (const name of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Power']) {
+  for (const name of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Cycling power']) {
     const button = bar.getByRole('button', { name, exact: true });
     expect((await button.boundingBox())!.height).toBeLessThanOrEqual(46);
     await button.click();
@@ -581,12 +598,17 @@ test('Training shortcuts keep five sections and all five full-year tables availa
     await expect(tables.nth(index).locator('tbody tr')).toHaveCount(rows);
   }
   const reads = selections.length;
-  for (const [index, name] of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Power'].entries()) {
+  for (const [index, name] of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Cycling power'].entries()) {
     const button = bar.getByRole('button', { name, exact: true });
     await button.press('Enter');
     await expect(sections.nth(index)).toBeFocused();
     await expect(sections.nth(index)).toBeInViewport();
     await expect(button).toHaveAttribute('aria-current', 'location');
+    // Scrolling here without touching the shortcut bar has to say the same thing: the
+    // section names itself above its content, the power section's empty state included.
+    const heading = sections.nth(index).getByRole('heading', { name, exact: true, level: 2 });
+    await expect(heading).toBeVisible();
+    await expect(heading).toBeInViewport();
   }
   for (const summary of await page.getByText('View values', { exact: true }).all()) {
     await summary.click();
@@ -604,4 +626,32 @@ test('Training shortcuts keep five sections and all five full-year tables availa
   await bar.getByRole('button', { name: 'Back to chart period' }).click();
   await expect(page.getByRole('combobox', { name: 'Period' })).toBeInViewport();
   expect(selections).toHaveLength(reads);
+});
+
+test('a tap on the power curve keeps its reading after the finger lifts', async ({
+  page,
+  hasTouch,
+}) => {
+  // A touch pointer leaves as soon as the finger does. With the duration picker and the
+  // values table gone, a reading that vanished on release would leave a phone with no way
+  // to read exact watts at all.
+  test.skip(!hasTouch, 'The behaviour only exists where the pointer cannot hover.');
+  await openCharts(page, 'dark', chartsWorkspace(), [], powerProfileWithCurve());
+  const bar = page.getByRole('navigation', { name: 'Chart sections' });
+  await bar.getByRole('button', { name: 'Cycling power', exact: true }).click();
+  const section = page.locator('#cycling-power-section');
+  const readout = section.locator('.cycling-power-readout');
+  await expect(readout).toHaveAttribute('data-reading', 'no');
+  await section.locator('.cycling-power-plot').tap();
+  await expect(readout).toHaveAttribute('data-reading', 'yes');
+  const read = await readout.textContent();
+  expect(read).toMatch(/\d+ W, (measured|extrapolated)/);
+  await expect(section.locator('.cycling-power-cursor text')).toBeVisible();
+  // Nothing else touched: the reading is still the one the tap made.
+  await page.waitForTimeout(250);
+  await expect(readout).toHaveAttribute('data-reading', 'yes');
+  expect(await readout.textContent()).toBe(read);
+  // A different period is a different curve, so the reading it belonged to goes.
+  await page.getByRole('combobox', { name: 'Period' }).selectOption('4');
+  await expect(readout).toHaveAttribute('data-reading', 'no');
 });

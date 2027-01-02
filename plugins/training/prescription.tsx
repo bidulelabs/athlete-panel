@@ -2,6 +2,7 @@
 
 import type { WorkoutStep } from '@athlete-panel/contracts';
 import { useState } from 'react';
+import { timedPowerPlan } from './power-steps';
 import { DetailPage } from './record-detail';
 import { Button } from '@athlete-panel/ui';
 import { Repeat2 } from 'lucide-react';
@@ -64,24 +65,10 @@ function targetLabel(target: NonNullable<Interval['target']>, units: 'metric' | 
       : `RPE ${value} / 10`;
 }
 export function ridePhases(steps: WorkoutStep[]) {
-  if (
-    steps.length < 2 ||
-    !steps.every(
-      (s) =>
-        s.kind !== 'repeat' &&
-        !s.endsOnLapButton &&
-        s.durationSeconds &&
-        s.target?.kind.startsWith('power'),
-    )
-  )
-    return null;
-  const phases: { kind: Interval['kind']; duration: number }[] = [];
-  for (const s of steps) {
-    if (s.kind === 'repeat' || !s.durationSeconds) return null;
-    const last = phases.at(-1);
-    if (last?.kind === s.kind) last.duration += s.durationSeconds;
-    else phases.push({ kind: s.kind, duration: s.durationSeconds });
-  }
+  if (steps.length < 2) return null;
+  const plan = timedPowerPlan(steps);
+  if (!plan) return null;
+  const { phases } = plan;
   return phases.length > 3
     ? steps.length + ' power steps'
     : phases
@@ -117,37 +104,19 @@ function IntervalDetails({ step, units }: { step: Interval; units: 'metric' | 'i
   );
 }
 
-// A flat, timed set of power targets has an elapsed clock. Do not invent
-// elapsed positions across laps, distance steps or a variable recovery.
+function minute(n: number) {
+  return String(Math.floor(n / 60)) + (n % 60 ? ':' + String(n % 60).padStart(2, '0') : '');
+}
+
 function powerRows(steps: WorkoutStep[], ftp?: number | null) {
-  let at = 0;
-  const rows = [];
-  for (const step of steps) {
-    if (step.kind === 'repeat' || step.endsOnLapButton || !step.durationSeconds || !step.target)
-      return null;
-    const t = step.target;
-    const start = at;
-    at += step.durationSeconds;
-    const minute = (n: number) =>
-      String(Math.floor(n / 60)) + (n % 60 ? ':' + String(n % 60).padStart(2, '0') : '');
-    if (!Number.isInteger(at)) return null;
-    const pct =
-      t.kind === 'powerRampPercentFtp'
-        ? [t.startPercent, t.endPercent]
-        : t.kind === 'powerPercentFtp'
-          ? [t.percent]
-          : null;
-    if (!pct && t.kind !== 'powerWatts') return null;
-    const watts =
-      t.kind === 'powerWatts'
-        ? targetLabel(t, 'metric')
-        : ftp && pct
-          ? pct.map((p) => Math.round((p * ftp) / 100) || '<1').join('→') + ' W'
-          : null;
-    const percentages = pct ? pct.map((p) => percent(p).slice(0, -1)).join(' → ') + '%' : null;
-    rows.push({ step, minutes: minute(start) + '–' + minute(at), watts, percentages });
-  }
-  return rows;
+  return timedPowerPlan(steps, ftp)?.rows.map(({ step, start, end, watts, percentages }) => ({
+    step,
+    minutes: minute(start) + '–' + minute(end),
+    watts:
+      watts &&
+      (percentages ? watts.map((w) => Math.round(w) || '<1').join('→') : watts.join('–')) + ' W',
+    percentages: percentages && percentages.map((p) => percent(p).slice(0, -1)).join(' → ') + '%',
+  }));
 }
 
 function RepeatInstructions({

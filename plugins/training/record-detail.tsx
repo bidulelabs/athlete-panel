@@ -1,5 +1,12 @@
 'use client';
-import { isValidElement, useState, type ReactElement, type ReactNode } from 'react';
+import {
+  isValidElement,
+  useImperativeHandle,
+  useState,
+  type Ref,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { Check, ChevronRight, Ellipsis, X, type LucideIcon } from 'lucide-react';
 import { Button, dateLabel, Modal, SportIcon } from '@athlete-panel/ui';
 import './record-detail.css';
@@ -10,6 +17,7 @@ export function DetailPage({
   close,
   children,
   actions,
+  blockDismiss = false,
   className = '',
 }: {
   title: string;
@@ -17,12 +25,14 @@ export function DetailPage({
   close: () => void;
   children: ReactNode;
   actions?: ReactNode;
+  blockDismiss?: boolean;
   className?: string;
 }) {
   return (
     <Modal
       open
       onClose={close}
+      blockDismiss={blockDismiss}
       title={title}
       description={subtitle}
       className={'record-page ' + className}
@@ -32,7 +42,7 @@ export function DetailPage({
       <div className="dialog-body">{children}</div>
       <div className="dialog-actions">
         {actions ?? (
-          <Button variant="outline" type="button" onClick={close}>
+          <Button variant="outline" type="button" disabled={blockDismiss} onClick={close}>
             Done
           </Button>
         )}
@@ -42,6 +52,7 @@ export function DetailPage({
 }
 
 export function RecordHeader({
+  closeActionsRef,
   sport,
   label,
   date,
@@ -50,6 +61,7 @@ export function RecordHeader({
   closeLabel,
   children,
 }: {
+  closeActionsRef?: Ref<() => void>;
   sport: string | null;
   label: string;
   date: string | null;
@@ -59,6 +71,9 @@ export function RecordHeader({
   children?: ReactNode;
 }) {
   const [more, setMore] = useState(false);
+  // A sibling editor can dismiss this menu after saving. Keep visibility local
+  // so a responsive remount cannot reopen a menu from the previous layout.
+  useImperativeHandle(closeActionsRef, () => () => setMore(false), []);
   const when = date
     ? dateLabel(date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
     : 'Undated plan';

@@ -38,12 +38,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { ActivitySurface } from './activity-surface';
-import {
-  RecordHeader,
-  RecordNumbers,
-  recordTime,
-  LinkWorkoutDialog,
-} from '../training/public/client';
+import { RecordHeader, RecordNumbers, recordTime } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { logCompleteness, logSentence, type LogCompleteness } from './log-completeness';
 import { activityMetricSummary } from './summary';
@@ -632,29 +627,19 @@ function ActivityDetail({
   onClose: () => void;
 }) {
   const { data } = useWorkspace();
-  const [linking, setLinking] = useState<string>();
   const linked = data.workouts.find((w) => w.completion?.activityId === activity.id);
   return (
-    <>
-      <ImportedActivityDetails
-        activity={activity}
-        linkedWorkout={linked}
-        sportEditDisabled={refreshing}
-        onClose={onClose}
-        partnerHref={
-          linked
-            ? calendarWorkoutHref(effectiveDate(linked, data.plans) ?? activity.localDate, linked)
-            : undefined
-        }
-        onLinkWorkout={(id) => setLinking(id ?? '')}
-      />
-      {linking !== undefined && (
-        <LinkWorkoutDialog
-          activity={activity}
-          workoutId={linking}
-          onClose={() => setLinking(undefined)}
-        />
-      )}
-    </>
+    <ImportedActivityDetails
+      activity={activity}
+      linkedWorkout={linked}
+      sportEditDisabled={refreshing}
+      onClose={onClose}
+      partnerHref={
+        linked
+          ? calendarWorkoutHref(effectiveDate(linked, data.plans) ?? activity.localDate, linked)
+          : undefined
+      }
+      allowLinking
+    />
   );
 }

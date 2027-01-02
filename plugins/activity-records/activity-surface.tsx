@@ -1,6 +1,6 @@
 'use client';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal } from '@athlete-panel/ui';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Modal, useInspectorDock } from '@athlete-panel/ui';
 
 // Partner views opened over an editor always stay modal. Only a top-level
 // recording in Calendar or Activities can sit next to its originating list.
@@ -20,9 +20,6 @@ export function ActivitySurface({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const [trigger] = useState(() =>
-    typeof document === 'undefined' ? null : document.activeElement,
-  );
   const focusKey = useRef<string | null>(null);
   const restore = () => {
     if (!focusKey.current) return;
@@ -35,56 +32,42 @@ export function ActivitySurface({
       focusKey.current = null;
     }
   };
-  const [dock, setDock] = useState(
-    () => dockable && typeof window !== 'undefined' && matchMedia('(min-width:1536px)').matches,
-  );
-  useLayoutEffect(() => {
-    if (!dockable) return;
-    const media = matchMedia('(min-width:1536px)');
-    const update = () => {
+  const { docked, restoreTrigger, onDockKeyDown } = useInspectorDock({
+    dockable,
+    onClose,
+    beforeResize() {
       if (
-        media.matches === dock ||
         document.querySelector(
           '[role=alertdialog],[role=dialog][data-state=open]:not(.imported-activity-dialog)',
         )
       )
-        return;
+        return false;
       const active = document.activeElement;
-      if (active instanceof HTMLElement) focusKey.current = active.dataset.review ?? null;
-      setDock(media.matches);
-    };
-    media.addEventListener('change', update);
-    document.addEventListener('focusin', update);
-    return () => {
-      media.removeEventListener('change', update);
-      document.removeEventListener('focusin', update);
-    };
-  }, [dockable, dock]);
+      focusKey.current = active instanceof HTMLElement ? (active.dataset.review ?? null) : null;
+      return true;
+    },
+  });
   useLayoutEffect(() => {
     if (!focusKey.current) return;
-    const root = document.querySelector('.imported-activity-dialog');
-    if (!root) return;
-    const observer = new MutationObserver(restore);
+    // The modal portal can mount after this effect. Its matching plans arrive later still.
+    const root = document.querySelector('.imported-activity-dialog') ?? document.body;
+    const check = () => {
+      restore();
+      if (!focusKey.current) observer.disconnect();
+    };
+    const observer = new MutationObserver(check);
     observer.observe(root, { childList: true, subtree: true });
-    const frame = requestAnimationFrame(restore);
+    const frame = requestAnimationFrame(check);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [dock]);
+  }, [docked]);
   useLayoutEffect(() => {
-    if (!dock) return;
-
+    if (!docked) return;
     ref.current?.querySelector('button')?.focus({ preventScroll: true });
-  }, [dock]);
-  useLayoutEffect(
-    () => () => {
-      if (trigger instanceof HTMLElement && trigger.isConnected)
-        trigger.focus({ preventScroll: true });
-    },
-    [trigger],
-  );
-  if (!dock)
+  }, [docked]);
+  if (!docked)
     return (
       <Modal
         open
@@ -93,8 +76,7 @@ export function ActivitySurface({
           if (docked) {
             docked.querySelector('button')?.focus({ preventScroll: true });
             restore();
-          } else if (trigger instanceof HTMLElement && trigger.isConnected)
-            trigger.focus({ preventScroll: true });
+          } else restoreTrigger();
         }}
         header={() => header}
         focusHeading
@@ -111,12 +93,7 @@ export function ActivitySurface({
       ref={ref}
       className="activity-view imported-activity-dialog"
       aria-label={title}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && e.currentTarget.contains(e.target as Node)) {
-          e.preventDefault();
-          onClose();
-        }
-      }}
+      onKeyDown={onDockKeyDown}
     >
       {header}
       {children}

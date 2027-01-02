@@ -954,6 +954,7 @@ export function CompletionEditor({
     </Field>
   );
   const strength = rows.length > 0;
+  const enteringSets = strength && !reviewingLog;
   const indoorExercises = strength && workout.sport === 'fitness_equipment';
   const compactVolume =
     indoorExercises &&
@@ -1177,7 +1178,10 @@ export function CompletionEditor({
           requestAnimationFrame(() => input.focus());
         }}
         className="dialog-body"
-        onSubmit={submit}
+        onSubmit={(event) => {
+          if (enteringSets) return event.preventDefault();
+          submit(event);
+        }}
       >
         {strength && current && (
           <fieldset
@@ -1273,8 +1277,8 @@ export function CompletionEditor({
             </div>
           </fieldset>
         )}
-        {strength && !reviewingLog && <ErrorMessage error={action.error} />}
-        <div className="completion-fields" hidden={strength && !reviewingLog}>
+        {enteringSets && <ErrorMessage error={action.error} />}
+        <div className="completion-fields" hidden={enteringSets}>
           {strength && (
             <section className="log-review">
               <h3 ref={reviewHeading} tabIndex={-1}>
@@ -1543,7 +1547,7 @@ export function CompletionEditor({
             >
               {strength ? 'Back to sets' : 'Cancel'}
             </Button>
-            <SubmitButton busy={action.busy} disabled={disconnected}>
+            <SubmitButton busy={action.busy} disabled={disconnected || enteringSets}>
               Save completion
             </SubmitButton>
           </div>
@@ -1643,6 +1647,7 @@ export function WorkoutInspector({
   const action = useAction();
   const logging = useInspectorCompletion(workout, action.busy);
   const strength = !!workout.exercises?.length;
+  const closeActionsRef = useRef<() => void>(null);
   const [feedbackOpen, openFeedback] = useState(false);
   const feedback = useSessionFeedback(workout, onDraftChange, (saved, id) => {
     logging.onSaved(saved, id);
@@ -1743,6 +1748,7 @@ export function WorkoutInspector({
   return (
     <>
       <WorkoutReviewPanel
+        closeActionsRef={closeActionsRef}
         historyEnabled
         onSelectExercise={selectExercise}
         logSet={
@@ -1974,10 +1980,15 @@ export function WorkoutInspector({
         <DetailPage
           title="Feedback"
           subtitle={workout.title}
+          blockDismiss={feedback.busy}
           close={() => openFeedback(false)}
           actions={
             <>
-              <Button variant="outline" onClick={() => openFeedback(false)}>
+              <Button
+                variant="outline"
+                disabled={feedback.busy}
+                onClick={() => openFeedback(false)}
+              >
                 Back to workout
               </Button>
               {feedback.actions}
@@ -2028,7 +2039,13 @@ export function WorkoutInspector({
           }
         />
       )}
-      {editor === 'workout' && <WorkoutEditor workout={workout} onClose={() => showEditor(null)} />}
+      {editor === 'workout' && (
+        <WorkoutEditor
+          workout={workout}
+          onSaved={() => closeActionsRef.current?.()}
+          onClose={() => showEditor(null)}
+        />
+      )}
       {editor === 'sport' && (
         <WorkoutSportEditor
           key={workout.id}
@@ -2036,7 +2053,10 @@ export function WorkoutInspector({
           activity={linkedActivity}
           date={date}
           onClose={() => showEditor(null)}
-          onSaved={logging.onSportSaved}
+          onSaved={(saved, id) => {
+            closeActionsRef.current?.();
+            logging.onSportSaved(saved, id);
+          }}
         />
       )}
       {editor === 'completion' && (
@@ -2050,7 +2070,10 @@ export function WorkoutInspector({
           initialExercise={selectedExercise}
           workout={workout}
           onClose={() => showEditor(null)}
-          onSaved={logging.onSaved}
+          onSaved={(saved, id) => {
+            closeActionsRef.current?.();
+            logging.onSaved(saved, id);
+          }}
         />
       )}
       {linking && <LinkActivityDialog workout={workout} onClose={() => setLinking(false)} />}

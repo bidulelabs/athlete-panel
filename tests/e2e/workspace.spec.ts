@@ -294,7 +294,7 @@ for (const theme of ['light', 'dark']) {
       await edit.getByLabel('Workout description').fill('Keep the effort conversational.');
       await edit.getByRole('button', { name: 'Save workout', exact: true }).click();
       await expect(edit).not.toBeVisible();
-      await more.getByRole('button', { name: 'Done' }).click();
+      await expect(more).toBeHidden();
       await expect(inspector.getByText('Keep the effort conversational.')).toBeVisible();
       await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
       const completion = page.getByRole('dialog', { name: 'Log completion', exact: true });

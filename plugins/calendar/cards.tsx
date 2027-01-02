@@ -46,7 +46,6 @@ import {
   mutate,
   WorkoutStatusBadge,
   WorkoutSource,
-  LinkWorkoutDialog,
 } from '../training/public/client';
 import type { SleepNight } from './projection';
 import './cards.css';
@@ -616,23 +615,13 @@ export function ActivityDetails({
   onClose: () => void;
   onOpenWorkout: (id: string) => void;
 }) {
-  const [linking, setLinking] = useState<string>();
   return (
-    <>
-      <ImportedActivityDetails
-        activity={activity}
-        linkedWorkout={linkedWorkout}
-        onClose={onClose}
-        onOpenWorkout={onOpenWorkout}
-        onLinkWorkout={(id) => setLinking(id ?? '')}
-      />
-      {linking !== undefined && (
-        <LinkWorkoutDialog
-          activity={activity}
-          workoutId={linking}
-          onClose={() => setLinking(undefined)}
-        />
-      )}
-    </>
+    <ImportedActivityDetails
+      activity={activity}
+      linkedWorkout={linkedWorkout}
+      onClose={onClose}
+      onOpenWorkout={onOpenWorkout}
+      allowLinking
+    />
   );
 }

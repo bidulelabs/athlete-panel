@@ -55,6 +55,15 @@ async function deleteWorkouts(
   }
 }
 
+async function countMutations(page: Page) {
+  let count = 0;
+  await page.route(mutationRoute, (route) => {
+    count++;
+    return route.continue();
+  });
+  return () => count;
+}
+
 async function dragOnto(page: Page, source: Locator, target: Locator) {
   const from = (await source.boundingBox())!;
   const to = (await target.boundingBox())!;
@@ -98,18 +107,14 @@ test('links an activity and a planned workout by dropping one on the other, then
     await expect(activityCard).toBeVisible();
     await expect(activityCard).toHaveAttribute('draggable', 'true');
 
-    let mutationCount = 0;
-    await page.route(mutationRoute, (route) => {
-      mutationCount++;
-      return route.continue();
-    });
+    const mutations = await countMutations(page);
     await dragOnto(page, activityCard, rideCard);
     await expect(
       recordedDay.getByText('Link an activity with the same sport group.', { exact: true }),
     ).toBeVisible();
     await expect(rideCard).not.toHaveAttribute('data-link-target');
     await page.mouse.up();
-    expect(mutationCount).toBe(0);
+    expect(mutations()).toBe(0);
     await expect(activityCard).toBeVisible();
 
     const serverRefusal = 'This activity is already linked to another workout.';
@@ -137,7 +142,7 @@ test('links an activity and a planned workout by dropping one on the other, then
     await expect(page.getByRole('status').filter({ hasText: 'is now linked to' })).toHaveText(
       `${activity.title} is now linked to Tempo run moved a day.`,
     );
-    expect(mutationCount).toBe(1);
+    expect(mutations()).toBe(1);
     await expect(activityCard).toHaveCount(0);
     const actualCard = recordedDay.getByRole('button', {
       name: 'Open actual Tempo run moved a day',
@@ -167,7 +172,7 @@ test('links an activity and a planned workout by dropping one on the other, then
     await expect(actualCard).toBeVisible();
     await expect(activityCard).toHaveCount(0);
     await expect(runCard).toBeVisible();
-    expect(mutationCount).toBe(3);
+    expect(mutations()).toBe(3);
   } finally {
     await deleteWorkouts(page, baseURL!, plannedOn, recordedOn, [run, ride]);
   }
@@ -179,6 +184,7 @@ test('asks before a drop replaces a manual log, and outlines only the card under
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'The drag gesture uses a desktop pointer.');
   const recordedOn = '2024-07-17';
+  const manualDay = '2024-07-16';
   const planStart = '2024-07-18';
   const logged = randomUUID(),
     plan = randomUUID(),
@@ -192,7 +198,7 @@ test('asks before a drop replaces a manual log, and outlines only the card under
       title: 'Easy run logged by hand',
       sport: 'running',
       durationSeconds: 1800,
-      schedule: { kind: 'independent', date: recordedOn },
+      schedule: { kind: 'independent', date: manualDay },
     },
   });
   await ownerCommand(page, baseURL!, {
@@ -201,7 +207,7 @@ test('asks before a drop replaces a manual log, and outlines only the card under
     expectedRevision: 1,
     values: {
       status: 'completed',
-      performedDate: recordedOn,
+      performedDate: manualDay,
       durationSeconds: 1800,
       distanceMeters: 5000,
     },
@@ -227,11 +233,7 @@ test('asks before a drop replaces a manual log, and outlines only the card under
     const loggedCard = page.locator(`[data-scheduled-workout="${logged}"]`);
     const planRunCard = page.locator(`[data-scheduled-workout="${planRun}"]`);
     await expect(activityCard).toBeVisible();
-    let mutationCount = 0;
-    await page.route(mutationRoute, (route) => {
-      mutationCount++;
-      return route.continue();
-    });
+    const mutations = await countMutations(page);
 
     await dragOnto(page, activityCard, loggedCard);
     await expect(loggedCard).toHaveAttribute('data-link-target', 'true');
@@ -240,9 +242,11 @@ test('asks before a drop replaces a manual log, and outlines only the card under
     const dialog = page.getByRole('dialog', { name: 'Review link' });
     await expect(dialog.getByRole('heading', { name: 'Easy run logged by hand' })).toBeVisible();
     await expect(dialog.getByText('measurements replace the manually logged')).toBeVisible();
+    await expect(dialog).toContainText('The performed date will be 17 Jul 2024');
+    await expect(dialog).toContainText('The scheduled date and recording stay unchanged');
     await dialog.getByRole('button', { name: 'Keep unlinked', exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    expect(mutationCount).toBe(0);
+    expect(mutations()).toBe(0);
     await expect(activityCard).toBeVisible();
 
     await dragOnto(page, planRunCard, activityCard);
@@ -257,16 +261,22 @@ test('asks before a drop replaces a manual log, and outlines only the card under
     await expect(recordedDay).toHaveAttribute('data-drop-unavailable', 'true');
     await page.keyboard.press('Escape');
     await page.mouse.up();
-    expect(mutationCount).toBe(0);
+    expect(mutations()).toBe(0);
 
     await dragOnto(page, activityCard, loggedCard);
     await page.mouse.up();
     await dialog.getByRole('button', { name: 'Replace & link', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(activityCard).toHaveCount(0);
-    expect(mutationCount).toBe(1);
+    expect(mutations()).toBe(1);
+    const read = await page.request.get(`/api/workspace?from=${manualDay}&to=${recordedOn}`);
+    const { state } = (await read.json()) as { state: WorkspaceState };
+    expect(state.workouts.find((item) => item.id === logged)).toMatchObject({
+      schedule: { date: manualDay },
+      completion: { performedDate: recordedOn, activityId: activity.id },
+    });
   } finally {
-    await deleteWorkouts(page, baseURL!, recordedOn, recordedOn, [logged]);
+    await deleteWorkouts(page, baseURL!, manualDay, recordedOn, [logged]);
     await ownerCommand(page, baseURL!, { action: 'plan.delete', id: plan, expectedRevision: 1 });
   }
 });

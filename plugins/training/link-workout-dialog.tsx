@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
+import { workoutDifference } from './comparison-change';
 import {
   activityProviderLabel,
   canLinkSport,
@@ -130,7 +131,8 @@ export function ReplacementNote({
         · {distance(candidate.completion.distanceMeters, data.profile?.units)}
         {candidate.completion.elevationGainMeters != null &&
           ` · ${elevation(candidate.completion.elevationGainMeters, data.profile?.units)} ascent`}
-        . Status, notes and effort are kept. The reason, sets and log files stay with the workout.
+        . The performed date will be {dateLabel(activity.localDate, { dateStyle: 'medium' })}.
+        Status, notes and effort are kept. The reason, sets and log files stay with the workout.
         Unlinking will not restore replaced measurements.
       </p>
     )
@@ -142,26 +144,14 @@ export function difference(
   w: { durationSeconds: number | null; distanceMeters: number | null },
   units?: string,
 ) {
-  const time =
-    activity.durationSeconds != null && w.durationSeconds != null
-      ? activity.durationSeconds - w.durationSeconds
-      : null;
-  const meters =
-    activity.distanceMeters != null && w.distanceMeters != null
-      ? activity.distanceMeters - w.distanceMeters
-      : null;
-  const seconds = Math.round(Math.abs(time ?? 0));
-  const delta =
-    seconds % 60
-      ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
-      : seconds / 60 + ' min';
+  const { seconds, meters } = workoutDifference(w, activity);
   const length = meters != null ? distance(Math.abs(meters), units) : null;
   return [
-    time == null
+    seconds == null
       ? null
-      : time === 0
+      : seconds === 0
         ? 'Same duration'
-        : 'Recording was ' + delta + (time > 0 ? ' longer' : ' shorter'),
+        : 'Recording was ' + recordTime(Math.abs(seconds)) + (seconds > 0 ? ' longer' : ' shorter'),
     meters == null
       ? null
       : meters === 0
@@ -295,10 +285,12 @@ export function CreateFromRecording({
 export function LinkWorkoutDialog({
   activity,
   workoutId = '',
+  onLinked,
   onClose,
 }: {
   activity: Activity;
   workoutId?: string;
+  onLinked?: () => void;
   onClose: () => void;
 }) {
   const { data, request, disconnected } = useWorkspace();
@@ -307,8 +299,12 @@ export function LinkWorkoutDialog({
   const [selected, setSelected] = useState(workoutId);
   const candidate = candidates?.find((workout) => workout.id === selected);
   const linkKey = useMemo(requestId, [selected]);
+  function linked() {
+    onLinked?.();
+    onClose();
+  }
   const createFromActivityButton = canLinkSport(activity, activity) && (
-    <CreateFromRecording activity={activity} onCreated={onClose} />
+    <CreateFromRecording activity={activity} onCreated={linked} />
   );
   return (
     <Modal
@@ -351,7 +347,7 @@ export function LinkWorkoutDialog({
                   ],
                   linkKey,
                 ),
-              onClose,
+              linked,
             );
         }}
       >
@@ -404,7 +400,7 @@ export function LinkWorkoutDialog({
                 </p>
                 <p>
                   {candidate.completion ? 'Updates this workout.' : 'Marks this workout complete.'}{' '}
-                  Counts once. The date and recording stay unchanged.
+                  Counts once. The scheduled date and recording stay unchanged.
                 </p>
                 <div className="record-fact">
                   <span>Recorded</span>

@@ -407,10 +407,7 @@ test('activity-first linking sorts same-day workouts first and refreshes the com
   await expect(previewText).toContainText('45 min');
   await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
   await expect(linking).not.toBeVisible();
-  await page
-    .getByRole('dialog', { name: 'More actions' })
-    .getByRole('button', { name: 'Done' })
-    .click();
+  await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
   await expect(activity.getByRole('button', { name: 'Same-day run', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   const card = page.getByRole('button', { name: 'Open Same-day run', exact: true });

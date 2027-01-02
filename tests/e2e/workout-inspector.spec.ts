@@ -601,7 +601,8 @@ test('imperial edits keep stored distances the owner did not change', async ({ p
   await page.getByRole('button', { name: 'Save workout', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]!.values.distanceMeters).toBe(10000);
-  await actions(page).getByRole('button', { name: 'Done' }).click();
+  await expect(actions(page)).toBeHidden();
+  await expect(inspector.getByRole('button', { name: 'More actions' })).toBeFocused();
   await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
   await page.getByRole('button', { name: 'Save completion', exact: true }).click();
   await expect.poll(() => sent.length).toBe(2);
@@ -664,7 +665,8 @@ test('edits keep stored durations the owner did not change', async ({ page }) =>
   await page.getByRole('button', { name: 'Save workout', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]!.values.durationSeconds).toBe(31);
-  await actions(page).getByRole('button', { name: 'Done' }).click();
+  await expect(actions(page)).toBeHidden();
+  await expect(inspector.getByRole('button', { name: 'More actions' })).toBeFocused();
   await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
   await page.getByRole('button', { name: 'Save completion', exact: true }).click();
   await expect.poll(() => sent.length).toBe(2);

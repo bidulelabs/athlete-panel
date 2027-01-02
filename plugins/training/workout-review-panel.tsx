@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { useState, type Ref, type ReactNode } from 'react';
 import {
   activityProviderLabel,
   type Activity,
@@ -16,6 +16,7 @@ import {
   sportLabel,
 } from '@athlete-panel/ui';
 import { AttachedFiles } from './file-viewer';
+import { workoutDifference } from './comparison-change';
 import { FeedbackSummary } from './completion-state';
 import { ExercisePrescription } from './exercises';
 import { InspectorPanel } from './inspector-panel';
@@ -39,6 +40,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function WorkoutReviewPanel({
+  closeActionsRef,
   historyEnabled,
   feedback,
   tools,
@@ -61,6 +63,7 @@ export function WorkoutReviewPanel({
   footer,
   early,
 }: {
+  closeActionsRef?: Ref<() => void>;
   historyEnabled?: boolean;
   feedback?: ReactNode;
   tools?: ReactNode;
@@ -102,10 +105,7 @@ export function WorkoutReviewPanel({
         ).length
       : 0;
   const link = recorded && recorded.source !== 'manual' ? recorded.source : null;
-  const delta =
-    recorded?.durationSeconds != null && planned != null
-      ? recorded.durationSeconds - planned
-      : null;
+  const delta = recorded && workoutDifference(workout, recorded).seconds;
   const volume =
     workout.distanceMeters == null
       ? null
@@ -306,6 +306,7 @@ export function WorkoutReviewPanel({
       deferResize={deferResize || open}
     >
       <RecordHeader
+        closeActionsRef={closeActionsRef}
         key={recorded?.activityId ?? 'unlinked'}
         sport={workout.sport}
         label={rest ? 'Rest' : workout.sport}

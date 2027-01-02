@@ -29,6 +29,7 @@ import {
   CreateFromRecording,
   RecordedBenchmark,
   SameDayWorkouts,
+  LinkWorkoutDialog,
   UnlinkActivityDialog,
   mutate,
 } from '../../training/public/client';
@@ -100,7 +101,7 @@ export function ImportedActivityDetails({
   sportEditDisabled,
   onClose,
   onOpenWorkout = onClose,
-  onLinkWorkout,
+  allowLinking = false,
   partnerHref,
   closeText = 'Close',
 }: {
@@ -109,11 +110,13 @@ export function ImportedActivityDetails({
   sportEditDisabled?: boolean;
   onOpenWorkout?: (id: string) => void;
   onClose: () => void;
-  onLinkWorkout?: (workoutId?: string) => void;
+  allowLinking?: boolean;
   partnerHref?: string;
   closeText?: string;
 }) {
   const { data, envelope, request, disconnected } = useWorkspace();
+  const [linking, setLinking] = useState<string>();
+  const closeActionsRef = useRef<() => void>(null);
   const [unpair, review] = useState<Workout>();
   const button = useRef<HTMLButtonElement>(null);
   const race =
@@ -128,12 +131,13 @@ export function ImportedActivityDetails({
   const resolveSport = activity.sportResolution === 'unresolved';
   const sportControl = (
     <ActivitySportControl
+      onSaved={() => closeActionsRef.current?.()}
       activity={activity}
       linkedWorkout={linkedWorkout}
       disabled={sportEditDisabled}
     />
   );
-  const unlinkAction = linkedWorkout && onLinkWorkout && (
+  const unlinkAction = linkedWorkout && allowLinking && (
     <Button
       variant="outline"
       disabled={disconnected || sportEditDisabled}
@@ -146,7 +150,7 @@ export function ImportedActivityDetails({
       Unlink activity
     </Button>
   );
-  const canMatch = !!onLinkWorkout && !linkedWorkout && !resolveSport;
+  const canMatch = allowLinking && !linkedWorkout && !resolveSport;
   const conditions = <Conditions kind="activity" id={activity.id} />;
   const benchmark = <RecordedBenchmark activity={activity} linked={linkedWorkout} />;
   const matchFirst = activity.dateSource === 'inferred' && activity.sport === 'running';
@@ -179,7 +183,7 @@ export function ImportedActivityDetails({
             Counted once in actual totals.
           </p>
           <div className="activity-unlink">{unlinkAction}</div>
-          {onLinkWorkout && <RideRecordings workout={linkedWorkout} disabled={sportEditDisabled} />}
+          {allowLinking && <RideRecordings workout={linkedWorkout} disabled={sportEditDisabled} />}
         </>
       ) : resolveSport ? (
         <>
@@ -194,7 +198,7 @@ export function ImportedActivityDetails({
             key={activity.revision}
             activity={activity}
             disabled={sportEditDisabled}
-            review={onLinkWorkout}
+            review={setLinking}
           />
           <CreateFromRecording activity={activity} disabled={sportEditDisabled} />
         </>
@@ -222,14 +226,15 @@ export function ImportedActivityDetails({
   );
   const title = activity.title || activityProviderLabel(activity.provider) + ' activity';
   const sport = resolveSport ? 'Unresolved' : sportSelectionLabel(activity).split(' · ').at(-1)!;
-  return (
+  const details = (
     <ActivitySurface
       title={title}
       description={sport + ' · ' + date}
-      dockable={!!onLinkWorkout}
+      dockable={allowLinking}
       onClose={onClose}
       header={
         <RecordHeader
+          closeActionsRef={closeActionsRef}
           sport={activity.sportSubgroup === 'strength_training' ? 'strength' : activity.sport}
           label={sport}
           date={activity.localDate}
@@ -241,7 +246,7 @@ export function ImportedActivityDetails({
             <Button
               variant="outline"
               disabled={disconnected || sportEditDisabled}
-              onClick={() => onLinkWorkout()}
+              onClick={() => setLinking('')}
             >
               <Link2 size={16} /> Link a workout
             </Button>
@@ -279,7 +284,7 @@ export function ImportedActivityDetails({
           }
         />
       </div>
-      {!onLinkWorkout && (
+      {!allowLinking && (
         <div className="dialog-actions">
           <Button variant="outline" onClick={onClose}>
             {closeText}
@@ -287,6 +292,19 @@ export function ImportedActivityDetails({
         </div>
       )}
     </ActivitySurface>
+  );
+  return (
+    <>
+      {details}
+      {allowLinking && linking !== undefined && (
+        <LinkWorkoutDialog
+          activity={activity}
+          workoutId={linking}
+          onLinked={() => closeActionsRef.current?.()}
+          onClose={() => setLinking(undefined)}
+        />
+      )}
+    </>
   );
 }
 export { recordingSourceHint } from '../power-sources';

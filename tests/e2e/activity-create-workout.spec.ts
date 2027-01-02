@@ -235,10 +235,7 @@ test('Activities opens the link window and creates a workout from the activity',
     await page.getByRole('button', { name: 'Create & link' }).click();
     await expect(page.getByRole('dialog', { name: 'Create from recording' })).toHaveCount(0);
     await expect(linking).toHaveCount(0);
-    await page
-      .getByRole('dialog', { name: 'More actions' })
-      .getByRole('button', { name: 'Done' })
-      .click();
+    await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
     await expect(details.getByRole('link', { name: 'Linked to Hiking' })).toBeVisible();
 
     const created = (await readWorkouts()).filter((workout) => workout.title === 'Hiking');
@@ -305,10 +302,7 @@ test('Activities links to a workout and lists the same-day workout first', async
     await linking.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(sameDayId);
     await linking.getByRole('button', { name: 'Link workout', exact: true }).click();
     await expect(linking).toHaveCount(0);
-    await page
-      .getByRole('dialog', { name: 'More actions' })
-      .getByRole('button', { name: 'Done' })
-      .click();
+    await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
     await expect(details.getByRole('link', { name: 'Linked to Hike the same day' })).toBeVisible();
     expect((await readWorkout(sameDayId, date))!.completion.activityId).toEqual(expect.any(String));
     expect((await readWorkout(earlierId, yearEarlier))!.completion).toBeNull();
@@ -596,8 +590,15 @@ test('two same-day plans show exact differences and only the confirmed workout c
     await expect(review).toContainText('2:50 longer');
     await review.click();
     await expect(link.getByRole('heading', { name: 'Easy road run' })).toBeVisible();
+    const originalSize = page.viewportSize()!;
+    await page.setViewportSize({ width: 1536, height: 900 });
+    await expect(link.getByRole('heading', { name: 'Easy road run' })).toBeVisible();
     await link.getByRole('button', { name: 'Keep unlinked' }).click();
+    const dock = page.getByRole('complementary', { name: 'Running', exact: true });
+    await expect(dock.getByRole('button', { name: /Easy road run/ })).toBeFocused();
+    await page.setViewportSize({ width: 1535, height: 900 });
     await expect(review).toBeFocused();
+    await page.setViewportSize(originalSize);
     expect(await read()).toEqual(before);
     await details.getByRole('button', { name: /Steady 10K/ }).click();
     await expect(link.getByRole('heading', { name: 'Steady 10K' })).toBeVisible();

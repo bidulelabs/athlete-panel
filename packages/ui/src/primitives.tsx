@@ -210,7 +210,14 @@ export function Modal({
         ) : (
           <div className="dialog-head">
             {back && (
-              <Button type="button" aria-label="Back" size="icon" variant="ghost" onClick={back}>
+              <Button
+                type="button"
+                aria-label="Back"
+                size="icon"
+                variant="ghost"
+                disabled={blockDismiss}
+                onClick={back}
+              >
                 <ArrowLeft size={18} />
               </Button>
             )}
@@ -228,6 +235,7 @@ export function Modal({
               variant="ghost"
               size="icon"
               aria-label={closeLabel}
+              disabled={blockDismiss}
               onClick={guardClose ? () => void dismiss() : onClose}
             >
               <X size={19} />

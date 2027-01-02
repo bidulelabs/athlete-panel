@@ -1,4 +1,4 @@
-import type { ComparisonRow } from '@athlete-panel/contracts';
+import type { ComparisonRow, Workout } from '@athlete-panel/contracts';
 const rounded = (n: number) => Number(n.toFixed(3));
 export function comparisonChange(
   metric: string,
@@ -29,4 +29,30 @@ export function comparisonChange(
 export function comparisonImproved(change: ComparisonRow | null) {
   if (change?.delta == null) return null;
   return change.lowerIsBetter ? change.delta < 0 : change.delta > 0;
+}
+
+type Volume = Pick<Workout, 'durationSeconds' | 'distanceMeters'>;
+
+/** Signed differences from the prescription, with durations compared at display precision. */
+export function workoutDifference(plan: Volume, recorded: Volume) {
+  const seconds = comparisonChange(
+    'Duration',
+    'Recording',
+    's',
+    'Plan',
+    plan.durationSeconds,
+    recorded.durationSeconds,
+  ).delta;
+  const meters = comparisonChange(
+    'Distance',
+    'Recording',
+    'm',
+    'Plan',
+    plan.distanceMeters,
+    recorded.distanceMeters,
+  ).delta;
+  return {
+    seconds: seconds == null ? null : Math.sign(seconds) * Math.round(Math.abs(seconds)) || 0,
+    meters,
+  };
 }

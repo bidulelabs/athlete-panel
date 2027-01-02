@@ -10,6 +10,7 @@ import {
   useAction,
   useDraftNavigation,
   useWorkspace,
+  useWorkspaceDraft,
   WorkspaceDraftForm,
 } from '@athlete-panel/ui';
 import type { Workout } from '@athlete-panel/contracts';
@@ -35,6 +36,8 @@ export function useSessionFeedback(
   const base = state.workout;
   const completion = base.completion;
   const dirty = !!draft;
+  // The strength dialog can close while the inspector still owns the draft.
+  useWorkspaceDraft(dirty);
   useDraftNavigation(() => dirty, action.busy);
   function change(next: typeof state) {
     const original = initial(base);
@@ -80,7 +83,7 @@ export function useSessionFeedback(
     fields: available && (
       <section className="session-feedback">
         {review}
-        <WorkspaceDraftForm activeDraft={dirty} id={formId} onSubmit={submit} hidden={!!review}>
+        <WorkspaceDraftForm activeDraft={false} id={formId} onSubmit={submit} hidden={!!review}>
           {!workout.exercises?.length && <h3>Your feedback</h3>}
           <fieldset disabled={action.busy}>
             <EffortChoices value={state.rpe} onChange={(rpe) => change({ ...state, rpe })} />{' '}

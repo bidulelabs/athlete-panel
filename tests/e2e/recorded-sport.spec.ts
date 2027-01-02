@@ -1,4 +1,4 @@
-import { openRecordActions, done } from './record-details';
+import { openRecordActions } from './record-details';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
@@ -70,7 +70,7 @@ for (const theme of ['light', 'dark']) {
       expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await save.click();
       await expect(receipt).toHaveText('Sport saved · Running · Track running');
-      await done(actions);
+      await expect(actions).toBeHidden();
       await expect(inspector.locator('.record-id')).toContainText('Track running');
       for (const text of ['Partial', 'Linked manually', reason, '42 min'])
         await expect(inspector).toContainText(text);
@@ -106,7 +106,7 @@ for (const theme of ['light', 'dark']) {
       await expect(subgroup).toHaveValue('');
       await save.click();
       await expect(receipt).toHaveText('Sport saved · Running');
-      await done(actions);
+      await expect(actions).toBeHidden();
       await expect(inspector.getByText('Felt relaxed.', { exact: true })).toBeVisible();
       for (const text of ['Completed', 'Logged manually', '45 min'])
         await expect(inspector).toContainText(text);

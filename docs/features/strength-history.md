@@ -6,7 +6,9 @@ Before the next set, decide whether to repeat the last load or change the dose. 
 
 ## Intended behavior
 
-Show the movement list and selected exercise in the existing workout and completion views. The count of exercises with sets is independent of workout completion. Jump to an exercise on a long list, or use the arrow keys, Home and End. **Log workout** carries the selection into logging. **Log set** opens a single set editor. **Add set** and **Repeat last set** stage independent results. A correction keeps the set identity. Check the draft in **Review log** before **Save completion**. Substitutions and skipped exercises can be described in the session note without changing the prescription. A partial draft stays in the current tab.
+Show the movement list and selected exercise in the existing workout and completion views. The count of exercises with sets is independent of workout completion. Jump to an exercise on a long list, or use the arrow keys, Home and End. **Log workout** carries the selection into logging. **Log set** opens a single set editor. **Add set** and **Repeat last set** stage independent results. A correction keeps the set identity. Check the draft in **Review log** before **Save completion**. Pressing Enter during set entry never saves the session. Substitutions and skipped exercises can be described in the session note without changing the prescription. A partial draft stays in the current tab.
+
+**Back to workout** keeps an unsaved effort and note available through **Resume feedback**, including during a temporary Calendar disconnect while the session is valid. The feedback dialog stays open during a save. [Browser coverage](../../tests/e2e/completion-details.spec.ts)
 
 [Issue #533 and the approved examples](https://github.com/bidulelabs/athlete-panel/issues/533) establish the scope. Show the most recent comparable **performed** sets below the exercise. Expand **Exercise history** for older sessions and explanations. A skipped session can explain a gap. It never replaces a result. An exercise without history keeps the ordinary compact layout. History links open the source workout.
 

@@ -90,6 +90,8 @@ test('race activity edits use the refreshed race day and survive reloading a sta
   try {
     await editor.getByRole('button', { name: 'Save sport' }).click();
     await expect(editor).toHaveCount(0);
+    await expect(actions).toBeHidden();
+    await openRecordActions(page);
     await expect(edit).toBeDisabled();
   } finally {
     release();
@@ -102,7 +104,7 @@ test('race activity edits use the refreshed race day and survive reloading a sta
   await expect(subgroup).toHaveValue('trail_running');
   await editor.getByRole('button', { name: 'Use imported sport' }).click();
   await expect(editor).toBeHidden();
-  await done(actions);
+  await expect(actions).toBeHidden();
   await expect(details).toBeVisible();
   await expect(details).not.toContainText(/trail running/i);
   await openRecordActions(page);
@@ -124,7 +126,7 @@ test('race activity edits use the refreshed race day and survive reloading a sta
   await expect(subgroup).toHaveValue('trail_running');
   await editor.getByRole('button', { name: 'Save sport' }).click();
   await expect(editor).toBeHidden();
-  await done(actions);
+  await expect(actions).toBeHidden();
   await expect(details).toContainText(/trail running/i);
 });
 

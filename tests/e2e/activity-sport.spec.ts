@@ -106,6 +106,9 @@ for (const theme of ['light', 'dark'] as const) {
       await editor.getByRole('button', { name: 'Save sport' }).click();
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
       const tour = page.getByRole('dialog', { name: 'Ski touring', exact: true });
+      await expect(more).toBeHidden();
+      await expect(tour.getByRole('button', { name: 'More actions' })).toBeFocused();
+      await tour.getByRole('button', { name: 'More actions' }).click();
       await expect(more.getByText('Recorded as Hiking by Apple Health')).toBeVisible();
       await more.getByRole('button', { name: 'Done' }).click();
       await expect(tour.getByText('Unlinked', { exact: true })).toBeVisible();
@@ -118,7 +121,8 @@ for (const theme of ['light', 'dark'] as const) {
       const link = page.getByRole('dialog', { name: 'Link workout', exact: true });
       await link.getByRole('combobox', { name: 'Workout', exact: true }).selectOption(tourId);
       await link.getByRole('button', { name: 'Link workout' }).click();
-      await more.getByRole('button', { name: 'Done' }).click();
+      await expect(link).toBeHidden();
+      await expect(more).toBeHidden();
       await expect(tour.getByRole('button', { name: 'Planned ski tour' })).toBeVisible();
       await tour.getByRole('button', { name: 'More actions' }).click();
       await more.getByRole('button', { name: 'Correct sport' }).click();
@@ -137,6 +141,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(confirmation).not.toContainText('recorded weights');
       await confirmation.getByRole('button', { name: 'Unlink and save' }).click();
       await expect(editor).toHaveCount(0);
+      await expect(more).toBeHidden();
+      await hike.getByRole('button', { name: 'More actions' }).click();
       await expect(more.getByRole('button', { name: 'Correct sport' })).toBeVisible();
       await expect(more.getByText('Recorded as Hiking by Apple Health')).toHaveCount(0);
       await more.getByRole('button', { name: 'Done' }).click();

@@ -218,7 +218,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
     await expect(editor).not.toBeVisible();
-    await done(actions);
+    await expect(actions).toBeHidden();
     await inspector.getByRole('button', { name: 'Full plan' }).click();
     const plan = page.getByRole('dialog', { name: 'Full plan' });
     await expect(plan).toContainText('Updated');

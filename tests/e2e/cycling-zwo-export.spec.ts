@@ -118,10 +118,7 @@ test('disabled or omitted plugin hides the export and editor validator on a comp
   await row.getByLabel('Power · % FTP', { exact: true }).fill('105');
   await expect(editor.getByText('Ready for Zwift')).toHaveCount(0);
   await editor.getByRole('button', { name: 'Save workout' }).click();
-  await page
-    .getByRole('dialog', { name: 'More actions' })
-    .getByRole('button', { name: 'Done' })
-    .click();
+  await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
   await expect(page.getByText('105% FTP', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Preview ride' })).toHaveCount(0);
   if (omitted) {
@@ -329,10 +326,7 @@ test.describe('installed live ZWO export', () => {
       await row.getByLabel('End · % FTP').fill('75');
       await expect(editor.getByText('Ready for Zwift')).toBeVisible();
       await editor.getByRole('button', { name: 'Save workout' }).click();
-      await page
-        .getByRole('dialog', { name: 'More actions' })
-        .getByRole('button', { name: 'Done' })
-        .click();
+      await expect(page.getByRole('dialog', { name: 'More actions' })).toBeHidden();
       await page.getByRole('button', { name: 'Preview ride' }).click();
       await expect(
         page

@@ -28,6 +28,8 @@ async function createStrengthWorkout(page: Page, baseURL: string) {
     },
   });
   return {
+    id,
+    date,
     address: `/calendar?date=${date}&workout=${id}`,
     read,
     async cleanup() {
@@ -203,6 +205,70 @@ test('WD-06: sub-minute saves show seconds in the receipt and recorded results',
   }
 });
 
+test('strength feedback survives a closed dialog offline and stays open while saving', async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  await signIn(page, info.project.name === 'desktop' ? 'dark' : 'light');
+  const { address, id, date, read, cleanup } = await createStrengthWorkout(page, baseURL!);
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await ownerCommand(page, baseURL!, {
+      action: 'workout.complete',
+      id,
+      expectedRevision: 1,
+      values: { status: 'completed', performedDate: date, durationSeconds: 2400 },
+    });
+    await page.goto(address);
+    const { sheet } = loggingControls(page);
+    const feedback = page.getByRole('dialog', { name: 'Feedback', exact: true });
+    const note = feedback.getByLabel(/Personal note/);
+    const effort = feedback.getByRole('button', { name: 'Effort 6 of 10' });
+    const back = feedback.getByRole('button', { name: 'Back to workout' });
+    const save = feedback.getByRole('button', { name: 'Save feedback' });
+    await sheet.getByRole('button', { name: 'Feedback', exact: true }).click();
+    await effort.click();
+    await note.fill('Steady last set');
+    await back.click();
+    const resume = sheet.getByRole('button', { name: 'Resume feedback' });
+    await expect(resume).toBeVisible();
+    await context.setOffline(true);
+    await resume.click();
+    await expect(feedback.getByRole('status')).toContainText('Reconnect to save this draft.');
+    await expect(save).toBeDisabled();
+    await back.click();
+    await context.setOffline(false);
+    await resume.click();
+    await expect(note).toHaveValue('Steady last set');
+    await expect(effort).toHaveAttribute('aria-pressed', 'true');
+    const route = '**/api/plugins/training/mutate';
+    await page.route(route, async (intercept) => {
+      await hold;
+      await intercept.continue();
+    });
+    const sent = page.waitForRequest(route);
+    await save.click();
+    await sent;
+    await page.keyboard.press('Escape');
+    await expect(back).toBeDisabled();
+    await expect(feedback.getByRole('button', { name: 'Back', exact: true })).toBeDisabled();
+    await expect(feedback.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
+    release();
+    await expect(feedback).toBeHidden();
+    await expect(resume).toBeHidden();
+    await expect(sheet).toContainText('Steady last set');
+    expect((await read()).completion).toMatchObject({ notes: 'Steady last set', rpe: 6 });
+  } finally {
+    release();
+    await context.setOffline(false);
+    await cleanup();
+  }
+});
+
 async function checkDraft(page: Page) {
   const { status, duration, dialog, weight, squat, reps, reason, perSide } = loggingControls(page);
   const { review, back } = loggingControls(page);
@@ -283,11 +349,21 @@ test('WD-02/03/05/06: log a strength draft from the last exercise, edit it, then
     await expect(dialog.getByRole('alert')).toContainText('Enter one rep count');
 
     await expect(page.locator('.completion-receipt')).toBeEmpty();
+    let writes = 0;
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/plugins/training/mutate')) writes++;
+    });
     await reps.fill('8, 8, 6');
+    await reps.press('Enter');
+    await expect(reps).toBeEditable();
+    expect((await read()).completion).toBeFalsy();
+    expect(writes).toBe(0);
     await review();
     await expect(duration).toHaveValue('31');
+    expect(writes).toBe(0);
     await save.click();
     await expect(receipt).toContainText('Saved · Partial · 31m · Manual');
+    expect(writes).toBe(1);
     await expect(receipt).toBeInViewport({ ratio: 1 });
     await expect(edit).toBeFocused();
     await expect(steps).toContainText('8, 8, 6 reps per side');

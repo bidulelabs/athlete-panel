@@ -1045,7 +1045,7 @@ for (const theme of ['light', 'dark']) {
           buffer: gif,
         });
         await page.getByRole('button', { name: 'Save workout', exact: true }).click();
-        await actions.getByRole('button', { name: 'Done' }).click();
+        await expect(actions).toBeHidden();
         await expandExercise(page.locator('.inspector'), /Squat/);
         await expect(page.getByRole('button', { name: 'Preview squat.gif' })).toBeVisible();
         await page.getByRole('button', { name: 'Log workout', exact: true }).click();
